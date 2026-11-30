@@ -79,11 +79,3 @@ mkdir "$build_dir/Smart-Caption-for-IINA"
 git archive HEAD -- Info.json main.js ui helpers | tar -x -C "$build_dir/Smart-Caption-for-IINA"
 (cd "$build_dir" && /Applications/IINA.app/Contents/MacOS/iina-plugin pack Smart-Caption-for-IINA)
 ```
-
-### 用 GitHub Desktop 推送
-
-1. 打开 GitHub Desktop，选择 **File → Add Local Repository…**，选中包含本 README 和 `Info.json` 的项目根目录，点击 **Add Repository**。
-2. 确认 **Current Branch** 为 `main`。打开 **History** 可以查看准备推送的本地提交。已提交的文件在 **Changes** 中显示为零，这是正常状态。
-3. 点击顶部的 **Push origin**，等待推送完成。选择 **Repository → View on GitHub**，确认网页上有 `ui/`、`helpers/` 和 `dist/`。[GitHub Desktop 推送说明](https://docs.github.com/en/desktop/making-changes-in-a-branch/pushing-changes-to-github-from-github-desktop)
-
-如果要在 GitHub 的 Releases 页面单独提供下载，推送后可以创建标签为 `v1.8.7.5` 的 Release，把 `dist/` 中的两个文件作为附件上传。[GitHub Release 发布说明](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
