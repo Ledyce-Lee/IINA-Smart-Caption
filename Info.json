@@ -110,7 +110,7 @@
     "ext_search_key": "",
     "ext_search_url": "https://api.tavily.com/search"
   },
-  "preferencesPage": "preferences.html",
+  "preferencesPage": "ui/preferences.html",
   "author": {
     "name": "Smart Caption Contributors"
   },

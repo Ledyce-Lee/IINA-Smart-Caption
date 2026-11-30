@@ -61,29 +61,29 @@ Note 阅读状态会保留时间链接的跳转能力；点击“修改”后可
 
 ## 仓库结构
 
-| 路径 | 用途 |
+| 路径 | 从哪里开始看 |
 | --- | --- |
-| `Info.json`、`main.js` | IINA 在仓库根目录读取的插件清单和入口 |
-| `window.html`、`preferences.html` 和其他 JS、CSS 文件 | 插件主窗口、设置页和功能模块 |
-| `chat-extensions.py`、两个 Swift 文件 | 对话扩展、Apple 语音识别和 Film 图片指纹助手 |
-| `dist/` | 1.8.7.5 原始安装包及 SHA-256 校验文件 |
-| `CHANGELOG.md` | 版本更新记录 |
+| `Info.json`、`main.js` | IINA 加载插件的清单与入口。播放器事件、字幕处理、媒体合并和文稿生成由主进程处理。 |
+| `ui/` | 主窗口、偏好设置页面，以及由窗口加载的脚本和样式。修改界面可从 `window.html` 或 `preferences.html` 开始。 |
+| `helpers/` | 由主进程调用的本机工具，负责图像转换、图片指纹、Apple 语音识别和对话扩展。 |
+| `dist/` | 可用 IINA 直接打开的安装包和配套的 SHA-256 校验文件。 |
+| `CHANGELOG.md` | 插件功能和版本更新记录。 |
 
-IINA 直接加载这些源码文件。打包时，在仓库根目录运行下面的命令，从已提交的源码生成安装包。路径中的 IINA 应用位置可按实际安装位置调整。参见 [IINA 插件打包说明](https://docs.iina.io/pages/creating-plugins.html#packing-a-plugin)。
+### 从源码打包
+
+在仓库根目录运行以下命令。命令从当前提交提取插件运行所需的文件，并在临时目录生成安装包。IINA 安装在其他位置时，请调整最后一行的应用路径。[IINA 打包说明](https://docs.iina.io/pages/creating-plugins.html#packing-a-plugin)
 
 ```sh
 build_dir=$(mktemp -d)
 mkdir "$build_dir/Smart-Caption-for-IINA"
-git archive HEAD -- . ':!.gitignore' ':!dist' |
-  tar -x -C "$build_dir/Smart-Caption-for-IINA"
-(
-  cd "$build_dir" &&
-    /Applications/IINA.app/Contents/MacOS/iina-plugin pack Smart-Caption-for-IINA
-)
+git archive HEAD -- Info.json main.js ui helpers | tar -x -C "$build_dir/Smart-Caption-for-IINA"
+(cd "$build_dir" && /Applications/IINA.app/Contents/MacOS/iina-plugin pack Smart-Caption-for-IINA)
 ```
 
-## 上传到 GitHub
+### 用 GitHub Desktop 推送
 
-- **GitHub Desktop**。通过 **File → Add Local Repository** 添加本目录，然后点击 **Push origin**。终端也可以在本目录运行 `git push origin main`。[GitHub Desktop 添加本地仓库](https://docs.github.com/en/desktop/adding-and-cloning-repositories/adding-a-repository-from-your-local-computer-to-github-desktop)
-- **GitHub 网页**。在仓库的 **Add file → Upload files** 上传根目录内的文件和 `dist/`，并用 `⌘⇧.` 在 Finder 中显示 `.gitignore`。上传时跳过 `.git/` 和 Finder 可能生成的 `.DS_Store`。如果目标仓库仍有旧版的 `save-panel` 和 `save-panel.m`，需要在网页上另外删除这两个已退役文件。[GitHub 网页上传说明](https://docs.github.com/en/repositories/working-with-files/managing-files/adding-a-file-to-a-repository)
-- **Release**。源码上传后，可以在 **Releases → Draft a new release** 选取标签 `v1.8.7.5`，将 `dist/` 中的安装包和校验文件添加为附件。[GitHub Release 发布说明](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
+1. 打开 GitHub Desktop，选择 **File → Add Local Repository…**，选中包含本 README 和 `Info.json` 的项目根目录，点击 **Add Repository**。
+2. 确认 **Current Branch** 为 `main`。打开 **History** 可以查看准备推送的本地提交。已提交的文件在 **Changes** 中显示为零，这是正常状态。
+3. 点击顶部的 **Push origin**，等待推送完成。选择 **Repository → View on GitHub**，确认网页上有 `ui/`、`helpers/` 和 `dist/`。[GitHub Desktop 推送说明](https://docs.github.com/en/desktop/making-changes-in-a-branch/pushing-changes-to-github-from-github-desktop)
+
+如果要在 GitHub 的 Releases 页面单独提供下载，推送后可以创建标签为 `v1.8.7.5` 的 Release，把 `dist/` 中的两个文件作为附件上传。[GitHub Release 发布说明](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)

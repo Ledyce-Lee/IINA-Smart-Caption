@@ -1731,7 +1731,7 @@ async function importChatImage(data) {
 async function loadChatImage(path, name, source) {
   const temp = utils.resolvePath("@tmp/chat-compatible-"+Date.now()+"-"+Math.random().toString(36).slice(2));
   try {
-    const result = await fileOperation("/usr/bin/osascript", ["-l", "JavaScript", pluginSourcePath("image-input.js"), path, temp]);
+    const result = await fileOperation("/usr/bin/osascript", ["-l", "JavaScript", pluginHelperPath("image-input.js"), path, temp]);
     const [original, converted, direct] = String(result && result.stdout || "").trim().split(/\s+/);
     if (!result || result.status !== 0 || !converted) {
       if (!["heic","heif","avif"].includes(original)) throw new Error("系统无法解码此图片，请确认文件完整且为支持的格式。");
@@ -1774,7 +1774,7 @@ async function compatibleRetry(prepared, attachments) {
       const input=utils.resolvePath("@tmp/chat-retry-"+Date.now()+"-"+Math.random().toString(36).slice(2)), out=input+"-out";
       try {
         await writeImageBase64(input,base64);
-        const res=await fileOperation("/usr/bin/osascript",["-l","JavaScript",pluginSourcePath("image-input.js"),input,out,"alternate"]);
+        const res=await fileOperation("/usr/bin/osascript",["-l","JavaScript",pluginHelperPath("image-input.js"),input,out,"alternate"]);
         const format=String(res && res.stdout || "").trim().split(/\s+/)[1];
         if (!res || res.status!==0 || !format) throw new Error("无法生成替代格式。");
         mimeType="image/"+format;base64=imageDataURL(out).split(",")[1];
@@ -2193,16 +2193,16 @@ function requestFilmPlan(provider, cues, duration, density, autoDensity, chapter
   return requestAt(0);
 }
 
-function pluginSourcePath(filename) {
+function pluginHelperPath(filename) {
   const parts = utils.resolvePath("@data/").replace(/\/$/, "").split("/");
   const identifier = parts.pop();
   parts.pop(); // .data
-  return parts.join("/") + "/" + identifier + ".iinaplugin/" + filename;
+  return parts.join("/") + "/" + identifier + ".iinaplugin/helpers/" + filename;
 }
 
 async function prepareFingerprintTool(job) {
   job.fingerprintBinary = "@tmp/smart-caption-fingerprint-" + Date.now() + "-" + filmSequence;
-  const result = await utils.exec("/usr/bin/xcrun", ["swiftc", pluginSourcePath("image-fingerprint.swift"), "-o", utils.resolvePath(job.fingerprintBinary)]);
+  const result = await utils.exec("/usr/bin/xcrun", ["swiftc", pluginHelperPath("image-fingerprint.swift"), "-o", utils.resolvePath(job.fingerprintBinary)]);
   if (!result || result.status !== 0) throw new Error("无法准备图片相似度检查工具。请安装 Xcode 命令行工具后重试。" + (result && result.stderr ? "\n" + String(result.stderr).slice(-300) : ""));
   return utils.resolvePath(job.fingerprintBinary);
 }
@@ -3046,7 +3046,7 @@ async function runMediaASR(videoPath,data,job,emit){
       await exec('/bin/zsh',['-lc','export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"; exec "$@"','smart-caption',configuredTool('asr_ffmpeg_path','ffmpeg'),'-y','-i',videoPath,'-vn','-ac','1','-ar','16000','-c:a','pcm_s16le',utils.resolvePath(audio)],'提取音频');
       let helper=String(pref('asr_apple_helper_path','')).trim();
       if(helper){if(!file.exists(helper))throw new Error('Apple 工具路径不存在。');}
-      else{helper=utils.resolvePath(binary);emit('准备 Apple','正在编译本地 SpeechAnalyzer 工具…');await exec('/usr/bin/xcrun',['swiftc','-parse-as-library',pluginSourcePath('apple-speech-analyzer.swift'),'-o',helper],'准备 Apple');}
+      else{helper=utils.resolvePath(binary);emit('准备 Apple','正在编译本地 SpeechAnalyzer 工具…');await exec('/usr/bin/xcrun',['swiftc','-parse-as-library',pluginHelperPath('apple-speech-analyzer.swift'),'-o',helper],'准备 Apple');}
       emit('识别中','Apple 正在本机识别，不会上传视频或音频…');
       await exec(helper,[utils.resolvePath(audio),utils.resolvePath(output),language==='auto'?String(pref('asr_apple_locale','zh-Hans')):language],'Apple SpeechAnalyzer识别');
     }
@@ -3651,7 +3651,7 @@ function openAssistant() {
 // 插件 Reload 或 IINA 重启时主脚本会重新执行，这一次装载足以清除旧 WebView。
 // 让独立窗口使用 IINA 的原生半透明与 vibrancy；HTML 保持透明，才能透出其后的内容。
 // 其余窗口行为与消息桥保持原样。
-standaloneWindow.loadFile("window.html");
+standaloneWindow.loadFile("ui/window.html");
 try { standaloneWindow.setProperty({ hudWindow: true, fullSizeContentView: true }); } catch (_) {}
 
 standaloneWindow.onMessage("ready", function () {
@@ -4525,7 +4525,7 @@ async function extensionTask(payload, job) {
     file.write(input, JSON.stringify(payload));
     const seconds = payload.op === "chat" ? 120 : 25;
     const result = await Promise.race([
-      subtitleJobExec(job, "/usr/bin/python3", [pluginSourcePath("chat-extensions.py"), utils.resolvePath(input), String(seconds)], undefined, undefined, onStderr),
+      subtitleJobExec(job, "/usr/bin/python3", [pluginHelperPath("chat-extensions.py"), utils.resolvePath(input), String(seconds)], undefined, undefined, onStderr),
       new Promise((_, reject) => { timer = setTimeout(() => {
         job.leases.forEach(cleanupRequestFile);
         reject(new Error(stage + "超时（" + seconds + " 秒）。"));
