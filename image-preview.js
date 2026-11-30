@@ -55,7 +55,7 @@
   stage.addEventListener('pointermove',function(e){if(!drag||drag.id!==e.pointerId)return;x+=e.clientX-drag.x;y+=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;transform()});
   stage.addEventListener('pointerup',function(){drag=null});stage.addEventListener('pointercancel',function(){drag=null});stage.addEventListener('dblclick',function(e){if(scale>1)reset();else zoom(2,e.clientX,e.clientY)});window.addEventListener('resize',function(){fitCard();transform()});
   // Do not retain images removed by a refresh, a media change or composer edits.
-  function releaseSession(){close();if(window.smartCaptionReleaseChatImages)window.smartCaptionReleaseChatImages();window.__smartCaptionComposerImages=[];window.smartCaptionRenderImagePreviews();window.__smartCaptionPendingImageSave=null;window.__saveElsewhere=null;iina.postMessage('chat-session-reset')}
+  function releaseSession(){if(window.chatExtensions)window.chatExtensions.reset();close();window.smartCaptionChatAttachments.clear();window.__smartCaptionPendingImageSave=null;window.__saveElsewhere=null;iina.postMessage('chat-session-reset')}
   // Session images stay only in memory; screenshot staging files are removed immediately.
   releaseSession();
   $('refresh-chat-confirm').addEventListener('click',releaseSession);

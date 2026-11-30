@@ -48,7 +48,7 @@
 <h3 style="margin-top:18px">ASR Model</h3><label>服务商<select id="asr-provider" data-pref-key="asr_config_provider"><option value="openrouter">OpenRouter</option><option value="siliconflow">SiliconFlow</option><option value="openai">OpenAI</option><option value="custom">自定义</option></select></label><div class="asr-provider-detail" data-asr-provider="openrouter" hidden><label>ASR API Key<input type="password" data-pref-key="asr_openrouter_api_key" autocomplete="off" placeholder="仅用于ASR"></label><label>ASR API URL<input type="url" data-pref-key="asr_openrouter_endpoint" placeholder="https://openrouter.ai/api/v1/chat/completions"></label><label>接口格式<select data-pref-key="asr_openrouter_protocol"><option value="transcription">音频转录 · /audio/transcriptions</option><option value="chat">音频对话 · input_audio</option></select></label><div class="model-title">ASR模型</div><div class="asr-model-rows"></div><button class="asr-add" type="button">＋ 添加模型</button></div><div class="asr-provider-detail" data-asr-provider="siliconflow" hidden><label>ASR API Key<input type="password" data-pref-key="asr_siliconflow_api_key" autocomplete="off" placeholder="仅用于ASR"></label><label>ASR API URL<input type="url" data-pref-key="asr_siliconflow_endpoint" placeholder="https://api.siliconflow.cn/v1/audio/transcriptions"></label><label>接口格式<select data-pref-key="asr_siliconflow_protocol"><option value="transcription">音频转录 · /audio/transcriptions</option><option value="chat">音频对话 · input_audio</option></select></label><div class="model-title">ASR模型</div><div class="asr-model-rows"></div><button class="asr-add" type="button">＋ 添加模型</button></div><div class="asr-provider-detail" data-asr-provider="openai" hidden><label>ASR API Key<input type="password" data-pref-key="asr_openai_api_key" autocomplete="off" placeholder="仅用于ASR"></label><label>ASR API URL<input type="url" data-pref-key="asr_openai_endpoint" placeholder="https://api.openai.com/v1/audio/transcriptions"></label><label>接口格式<select data-pref-key="asr_openai_protocol"><option value="transcription">音频转录 · /audio/transcriptions</option><option value="chat">音频对话 · input_audio</option></select></label><div class="model-title">ASR模型</div><div class="asr-model-rows"></div><button class="asr-add" type="button">＋ 添加模型</button></div><div class="asr-provider-detail" data-asr-provider="custom" hidden><label>ASR API Key<input type="password" data-pref-key="asr_custom_api_key" autocomplete="off" placeholder="本地无鉴权接口可留空"></label><label>ASR API URL<input type="url" data-pref-key="asr_custom_endpoint" placeholder="填写完整转录或音频对话接口URL"></label><label>接口格式<select data-pref-key="asr_custom_protocol"><option value="transcription">音频转录 · /audio/transcriptions</option><option value="chat">音频对话 · input_audio</option></select></label><div class="model-title">ASR模型</div><div class="asr-model-rows"></div><button class="asr-add" type="button">＋ 添加模型</button></div></section>
   <div class="provider llm-config"><h2>LLM 配置</h2><label>服务商<select id="llm-provider-select" aria-label="LLM 配置服务商"><option value="openrouter">OpenRouter</option><option value="siliconflow">SiliconFlow</option><option value="openai">OpenAI</option><option value="claude">Claude</option><option value="gemini">Gemini</option><option value="zhipu">Zhipu</option><option value="deepseek">DeepSeek</option><option value="omlx">oMLX</option><option value="ollama">Ollama</option><option value="custom">自定义</option></select></label></div>
   <div class="provider provider-detail" data-provider="openrouter"><h2>OpenRouter</h2><label>API Key<input type="password" data-pref-key="openrouter_api_key" placeholder="sk-or-…"></label><label>API URL（可选）<input type="url" data-pref-key="openrouter_endpoint" placeholder="留空使用官方默认 URL"></label><p class="hint">默认：https://openrouter.ai/api/v1/chat/completions</p><div class="model-title">模型</div><div class="model-rows"></div><button class="add" type="button">＋ 添加模型</button></div>
-  <div class="provider provider-detail" data-provider="siliconflow"><h2>SiliconFlow</h2><label>API Key<input type="password" data-pref-key="siliconflow_api_key" placeholder="sk-…"></label><label>API URL（可选）<input type="url" data-pref-key="siliconflow_endpoint" placeholder="留空使用官方默认 URL"></label><p class="hint">默认：https://api.siliconflow.cn/v1/chat/completions</p><div class="model-title">模型</div><div class="model-rows"></div><button class="add" type="button">＋ 添加模型</button></div>
+  <div class="provider provider-detail" data-provider="siliconflow"><h2>SiliconFlow</h2><label>API Key<input type="password" data-pref-key="siliconflow_api_key" placeholder="sk-…"></label><label>API URL（可选）<input type="url" data-pref-key="siliconflow_endpoint" placeholder="留空使用官方默认 URL"></label><p class="hint">中国站密钥可留空，默认使用 api.siliconflow.cn。国际站 API URL 填写 https://api.siliconflow.com/v1/chat/completions。</p><div class="model-title">模型</div><div class="model-rows"></div><button class="add" type="button">＋ 添加模型</button></div>
   <div class="provider provider-detail" data-provider="openai"><h2>OpenAI</h2><label>API Key<input type="password" data-pref-key="openai_api_key" placeholder="sk-…"></label><label>API URL（可选）<input type="url" data-pref-key="openai_endpoint" placeholder="留空使用 OpenAI 官方 URL"></label><p class="hint">默认：https://api.openai.com/v1/chat/completions</p><div class="model-title">模型</div><div class="model-rows"></div><button class="add" type="button">＋ 添加模型</button></div>
   <div class="provider provider-detail" data-provider="claude"><h2>Claude</h2><label>API Key<input type="password" data-pref-key="claude_api_key" placeholder="sk-ant-…"></label><label>API URL（可选）<input type="url" data-pref-key="claude_endpoint" placeholder="留空使用 Anthropic 官方 URL"></label><p class="hint">默认：https://api.anthropic.com/v1/messages</p><div class="model-title">模型</div><div class="model-rows"></div><button class="add" type="button">＋ 添加模型</button></div>
   <div class="provider provider-detail" data-provider="gemini"><h2>Gemini</h2><label>API Key<input type="password" data-pref-key="gemini_api_key" placeholder="Google AI API Key"></label><label>API URL（可选）<input type="url" data-pref-key="gemini_endpoint" placeholder="留空使用 Google 官方 URL"></label><p class="hint">默认：https://generativelanguage.googleapis.com/v1beta</p><div class="model-title">模型</div><div class="model-rows"></div><button class="add" type="button">＋ 添加模型</button></div>
@@ -57,6 +57,26 @@
   <div class="provider provider-detail" data-provider="omlx"><h2>oMLX</h2><label>API Key（可选）<input type="password" data-pref-key="omlx_api_key" placeholder="本地服务通常无需填写"></label><label>本地 API URL（可选）<input type="url" data-pref-key="omlx_endpoint" placeholder="留空使用 http://127.0.0.1:8000/v1/chat/completions"></label><p class="hint">本地 OpenAI 兼容服务。需在下方至少添加一个模型。</p><div class="model-title">模型</div><div class="model-rows"></div><button class="add" type="button">＋ 添加模型</button></div>
   <div class="provider provider-detail" data-provider="ollama"><h2>Ollama</h2><label>API Key（可选）<input type="password" data-pref-key="ollama_api_key" placeholder="本地服务通常无需填写"></label><label>本地 API URL（可选）<input type="url" data-pref-key="ollama_endpoint" placeholder="留空使用 http://127.0.0.1:11434/v1/chat/completions"></label><p class="hint">本地 OpenAI 兼容服务。需在下方至少添加一个模型。</p><div class="model-title">模型</div><div class="model-rows"></div><button class="add" type="button">＋ 添加模型</button></div>
   <div class="provider provider-detail" data-provider="custom"><h2>自定义</h2><label>API Key（可选）<input type="password" data-pref-key="custom_api_key" placeholder="本地接口可留空"></label><label>API URL<input type="url" data-pref-key="custom_endpoint" placeholder="https://example.com/v1/chat/completions"></label><p class="hint">采用 OpenAI 兼容的 Chat Completions 接口。远程接口需要 API Key。</p><div class="model-title">模型</div><div class="model-rows"></div><button class="add" type="button">＋ 添加模型</button></div>
+<style>
+  #extension-prefs .ext-settings-grid{display:grid;gap:10px}
+  #extension-prefs .ext-settings-card{min-width:0;padding:12px;border:1px solid rgba(60,60,67,.16);border-radius:9px;background:rgba(118,118,128,.055)}
+  #extension-prefs h3{margin:0 0 4px;font-size:14px;font-weight:700}
+  #extension-prefs label{display:block;margin:8px 0 0;font-size:12px;font-weight:550}
+  #extension-prefs input,#extension-prefs textarea{display:block;width:100%;min-width:0;box-sizing:border-box}
+  #extension-prefs textarea{margin-top:4px;padding:7px 8px;border:1px solid rgba(60,60,67,.22);border-radius:8px;background:#fff;color:#1d1d1f;font:11px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
+  #extension-prefs textarea:focus{outline:2px solid #007aff;outline-offset:1px}
+  #extension-prefs .hint{margin:3px 0 0}
+  #extension-prefs .ext-settings-actions{display:flex;align-items:center;gap:9px;margin-top:10px}
+  #extension-prefs [role=status]{color:#58585e;font-size:11px;overflow-wrap:anywhere}
+  #extension-prefs [role=status].error{color:#b42318}
+  @media (prefers-color-scheme:dark){
+    #extension-prefs .ext-settings-card{border-color:rgba(255,255,255,.14);background:rgba(255,255,255,.045)}
+    #extension-prefs textarea{color:#f4f7fb;background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.16)}
+    #extension-prefs [role=status]{color:rgba(222,230,239,.76)}
+    #extension-prefs [role=status].error{color:#ff9a96}
+  }
+</style>
+
   <div class="provider"><h2>DeepL</h2><label>API Key<input type="password" data-pref-key="deepl_api_key" placeholder="DeepL API Key"></label><label>API URL（可选）<input type="url" data-pref-key="deepl_endpoint" placeholder="留空自动识别 Free 或 Pro URL"></label><p class="hint">Free Key（以 :fx 结尾）默认使用 https://api-free.deepl.com/v2/translate；其他 Key 使用 https://api.deepl.com/v2/translate。</p></div>
   <div class="appearance">
     <h2>外观</h2>
@@ -86,6 +106,88 @@
 
   <div class="provider input-preferences"><h2>Caption</h2><label>字幕大小（14–42）<input type="number" data-type="int" data-pref-key="caption_font_size" min="14" max="42"></label><p class="hint">控制 Caption 页的主字幕大小；选择第二字幕轨时，次字幕会自动缩小显示。</p></div>
   <div class="provider input-preferences"><h2>截图</h2><label>保存格式<select data-pref-key="screenshot_format"><option value="jpg">JPG</option><option value="png">PNG</option></select></label></div>
+<section class="provider" id="extension-prefs">
+  <h2>对话扩展</h2>
+  <form id="extension-prefs-form">
+    <div class="ext-settings-grid">
+      <section class="ext-settings-card">
+        <h3 id="mcp-preferences">MCP 配置</h3>
+        <label for="ext-mcp-config">服务配置</label>
+        <p class="hint" id="ext-mcp-hint">粘贴 JSON，或输入本地 JSON 文件的绝对路径。保存后在聊天的扩展菜单中选择服务。</p>
+        <textarea id="ext-mcp-config" rows="4" data-ext="ext_mcp_config" spellcheck="false" aria-describedby="ext-mcp-hint" placeholder="/Users/你的用户名/Documents/mcp.json"></textarea>
+      </section>
+      <section class="ext-settings-card">
+        <h3>联网搜索</h3>
+        <p class="hint">OpenRouter 使用上方已配置的账号。使用 Tavily 时填写下方密钥。</p>
+        <label for="ext-search-key">Tavily API Key</label>
+        <input id="ext-search-key" type="password" data-ext="ext_search_key" autocomplete="off" placeholder="输入 Tavily API Key">
+        <label for="ext-search-url">Tavily API URL（可选）</label>
+        <input id="ext-search-url" type="url" data-ext="ext_search_url" placeholder="https://api.tavily.com/search">
+      </section>
+      <section class="ext-settings-card">
+        <h3>Skill</h3>
+        <label for="ext-skill-roots">Skill 目录</label>
+        <p class="hint" id="ext-skills-hint">每行填写一个 Skill 目录或其父目录。</p>
+        <textarea id="ext-skill-roots" rows="2" data-ext="ext_skill_roots" spellcheck="false" aria-describedby="ext-skills-hint" placeholder="~/.agents/skills"></textarea>
+      </section>
+    </div>
+    <div class="ext-settings-actions">
+      <button type="submit" disabled>保存扩展配置</button>
+      <span role="status"></span>
+    </div>
+  </form>
+</section>
+<script>
+(function(){
+  const form = document.getElementById("extension-prefs-form");
+  const fields = Array.from(form.querySelectorAll("[data-ext]"));
+  const status = form.querySelector("[role=status]");
+  const save = form.querySelector("button");
+  const values = new Map();
+  function setStatus(message, error) {
+    status.textContent = message;
+    status.classList.toggle("error", Boolean(error));
+  }
+  function dirty() {
+    return fields.some(field => field.value.trim() !== values.get(field));
+  }
+  Promise.all(fields.map(field => new Promise(resolve => iina.preferences.get(field.dataset.ext, value => {
+    values.set(field, String(value || "").trim());
+    if (!field.dataset.edited) field.value = values.get(field);
+    resolve();
+  })))).then(() => { save.disabled = !dirty(); });
+  form.addEventListener("input", event => {
+    event.target.dataset.edited = "true";
+    save.disabled = values.size !== fields.length || !dirty();
+    setStatus(save.disabled ? "" : "有未保存的修改。");
+  });
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    if (save.disabled) return;
+    const mcp = document.getElementById("ext-mcp-config");
+    const raw = mcp.value.trim();
+    if (raw && !raw.startsWith("/") && !raw.startsWith("~/")) {
+      try {
+        const parsed = JSON.parse(raw);
+        const servers = parsed.mcpServers ?? parsed;
+        if (!servers || Array.isArray(servers) || typeof servers !== "object") throw new Error();
+      } catch (_) {
+        setStatus("MCP 配置需要有效的 JSON 对象或绝对路径。", true);
+        mcp.focus();
+        return;
+      }
+    }
+    for (const field of fields) {
+      const value = field.value.trim();
+      if (values.get(field) !== value) iina.preferences.set(field.dataset.ext, value);
+      values.set(field, value);
+    }
+    iina.preferences.sync();
+    save.disabled = true;
+    setStatus("已保存。");
+  });
+})();
+</script>
   <div class="provider context-limit"><h2>字幕上下文</h2><label>单次发送字幕上限（字符）<input type="number" data-type="int" data-pref-key="max_context_chars" min="8000" max="1000000"></label><p class="hint">超过上限时将自动分段</p></div>
   <div class="manual-pref-store" aria-hidden="true">
     <input type="text" data-pref-key="appearance_themes">
@@ -186,5 +288,6 @@ function detect(kind,button,status){var request=kind+':'+Date.now(),attempts=0;b
 document.getElementById('asr-detect').onclick=function(){detect('vc',this,document.getElementById('asr-detect-status'));};document.getElementById('asr-apple-check').onclick=function(){detect('apple',this,document.getElementById('asr-apple-status'));};show();
 }());</script><section class="provider" id="merge-preferences"><h2>Merge</h2><label>合并程序完成后是否自动播放<select id="merge-autoplay"><option value="yes">是</option><option value="no">否</option></select></label><label>默认字幕选项<select id="merge-default-subtitles"><option value="yes">合并各部分字幕</option><option value="no">不合并</option></select></label><label>默认性能模式<select id="merge-performance"><option value="performance">性能模式</option><option value="normal">正常模式</option><option value="eco">节电模式</option></select></label><label>默认音量调整<select id="merge-volume-mode"><option value="smart">智能调整</option><option value="unity" selected>100%</option><option value="custom">自定义</option></select></label><label id="merge-custom-volume-row" hidden>自定义音量<input id="merge-custom-volume" type="range" min="50" max="300" value="100"><output id="merge-custom-volume-value">100%</output></label><label>默认缩放选项<select id="merge-scaling"><option value="fit">等比缩放</option><option value="fill">填充画面</option></select></label><label>默认输出选项<select id="merge-quality"><option value="best">最佳画质</option><option value="default">默认</option><option value="compressed">压缩画质</option></select></label></section>
 <script>(function(){const p=iina.preferences,get=k=>new Promise(r=>p.get(k,r)),save=(k,v)=>{p.set(k,v);p.sync();};get('merge_subtitles').then(v=>document.getElementById('merge-default-subtitles').value=v===false?'no':'yes');document.getElementById('merge-default-subtitles').onchange=e=>save('merge_subtitles',e.target.value==='yes');get('merge_autoplay').then(v=>document.getElementById('merge-autoplay').value=v===false?'no':'yes');document.getElementById('merge-autoplay').onchange=e=>save('merge_autoplay',e.target.value==='yes');get('merge_performance').then(v=>document.getElementById('merge-performance').value=v||'normal');document.getElementById('merge-performance').onchange=e=>save('merge_performance',e.target.value);const volumeMode=document.getElementById('merge-volume-mode'),customVolume=document.getElementById('merge-custom-volume'),volumeRow=document.getElementById('merge-custom-volume-row'),volumeValue=document.getElementById('merge-custom-volume-value');function updateVolume(){volumeRow.hidden=volumeMode.value!=='custom';volumeRow.style.display=volumeRow.hidden?'none':'';volumeValue.textContent=customVolume.value+'%';}Promise.all([get('merge_volume_mode'),get('merge_volume_custom')]).then(([mode,value])=>{volumeMode.value=['smart','unity','custom'].includes(mode)?mode:'unity';const n=Number(value);customVolume.value=Number.isFinite(n)&&n>=50?Math.min(300,n):100;updateVolume();});volumeMode.onchange=()=>{save('merge_volume_mode',volumeMode.value);updateVolume();};customVolume.oninput=updateVolume;customVolume.onchange=()=>{save('merge_volume_custom',Number(customVolume.value));updateVolume();};get('merge_scaling').then(v=>document.getElementById('merge-scaling').value=v==='fill'?'fill':'fit');document.getElementById('merge-scaling').onchange=e=>save('merge_scaling',e.target.value);get('merge_quality').then(v=>document.getElementById('merge-quality').value=v||'best');document.getElementById('merge-quality').onchange=e=>save('merge_quality',e.target.value);})();</script>
-<style>.merge-asr-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.merge-asr-pair select{min-width:0;width:100%}</style></body>
+<style>.merge-asr-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.merge-asr-pair select{min-width:0;width:100%}</style>
+</body>
 </html>

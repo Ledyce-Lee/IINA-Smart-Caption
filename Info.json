@@ -5,7 +5,7 @@
     "file-system",
     "show-osd"
   ],
-  "version": "1.8.4.0",
+  "version": "1.8.7.5",
   "preferenceDefaults": {
     "max_context_chars": 60000,
     "chat_presets": "[]",
@@ -104,7 +104,11 @@
     "merge_volume_mode": "unity",
     "merge_volume_custom": 100,
     "media_saved_notes_v1": "{}",
-    "merge_subtitles": true
+    "merge_subtitles": true,
+    "ext_skill_roots": "",
+    "ext_mcp_config": "{}",
+    "ext_search_key": "",
+    "ext_search_url": "https://api.tavily.com/search"
   },
   "preferencesPage": "preferences.html",
   "author": {
@@ -123,5 +127,5 @@
     }
   },
   "ghRepo": "Ledyce-Lee/IINA-Smart-Caption",
-  "ghVersion": 1
+  "ghVersion": 7
 }

@@ -22,6 +22,7 @@ let galleryClipboardPaths = [];
 let observedVideoIdentity = "";
 const chatImageAttachments = {};
 let chatImageSessionEpoch = 0;
+const chatImageSizeLimit = 12 * 1024 * 1024;
 // 已完成的回答保留其图片元数据，用于用户选择“连同图片保存”时写入 Markdown。
 // 每个会话对应有序图片集合，既兼容原有单图请求，也支持同一轮的多图输入。
 const completedChatImageAttachments = {};
@@ -459,6 +460,7 @@ function readSubtitleTrack(id, cache) {
 }
 
 function readCurrentSubtitle() {
+  if (currentMediaIsImage()) throw new Error("当前图片没有字幕时间轴。");
   cachedSubtitle = readSubtitleTrack(core.subtitle.id, cachedSubtitle);
   return cachedSubtitle;
 }
@@ -553,7 +555,7 @@ function responseText(payload) {
   }
   if (data && Array.isArray(data.candidates)) {
     const geminiText = data.candidates.map(function (candidate) {
-      return candidate && candidate.content && Array.isArray(candidate.content.parts) ? candidate.content.parts.map(function (part) { return part.text || ""; }).join("") : "";
+      return candidate && candidate.content && Array.isArray(candidate.content.parts) ? candidate.content.parts.filter(function (part) { return part && !part.thought; }).map(function (part) { return part.text || ""; }).join("") : "";
     }).join("");
     if (geminiText) return geminiText.trim();
   }
@@ -646,10 +648,17 @@ function imagePartForOpenAI(attachment) {
 
 function buildProviderRequest(provider, system, user, attachments, streaming) {
   const images = Array.isArray(attachments) ? attachments.filter(Boolean) : (attachments ? [attachments] : []);
-  if(images.length) user += "\n\n附图时间信息（由插件提供，按本次附件顺序对应）：\n" + images.map(function(image,index){
-    const seconds = typeof image.videoTime === "number" && Number.isFinite(image.videoTime) && image.videoTime >= 0 ? image.videoTime : screenshotTimeFromName(image.name);
-    return "图片"+(index+1)+"："+(seconds===null ? "未提供可靠的视频时间，不得用[00:00]代替未知时间。" : "视频时间["+formatTime(seconds)+"]"+(image.videoName?"，来源视频："+image.videoName:"")+"。这是截图时的播放位置，不要求图片上显示时间码。");
-  }).join("\n");
+  if (images.length) {
+    let videoPath = "";
+    try { videoPath = localMediaPath(); } catch (_) {}
+    const labels = images.map(function (image, index) {
+      const label = "图片 " + (index + 1);
+      return videoPath && image.videoPath === videoPath && Number.isFinite(image.videoTime) && image.videoTime >= 0
+        ? label + "（当前视频截图，播放时间 [" + formatTime(image.videoTime) + "]）"
+        : label;
+    });
+    user += "\n\n附图按发送顺序编号：\n" + labels.join("\n");
+  }
   if (provider.protocol === "anthropic") {
     const content = [{ type: "text", text: user }];
     images.forEach(function (image) { content.push({ type: "image", source: { type: "base64", media_type: image.mimeType, data: image.base64 } }); });
@@ -664,7 +673,10 @@ function buildProviderRequest(provider, system, user, attachments, streaming) {
     return { endpoint: endpoint, apiKey: "", provider: provider.name, model: provider.model, protocol: "gemini", body: { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: parts }], generationConfig: { temperature: 0.2 } } };
   }
   const content = images.length ? [{ type: "text", text: user }].concat(images.map(imagePartForOpenAI)) : user;
-  return { endpoint: provider.endpoint, apiKey: provider.apiKey, provider: provider.name, model: provider.model, protocol: "openai", body: { model: provider.model, temperature: 0.2, messages: [{ role: "system", content: system }, { role: "user", content: content }] } };
+  const body = { model: provider.model, temperature: 0.2, messages: [{ role: "system", content: system }, { role: "user", content: content }] };
+  // oMLX can add server-side MCP tools when a request omits tool_choice.
+  if (provider.id === "omlx") body.tool_choice = "none";
+  return { endpoint: provider.endpoint, apiKey: provider.apiKey, provider: provider.name, model: provider.model, protocol: "openai", body: body };
 }
 
 function requestProviderText(provider, system, user, maxTime, job) {
@@ -677,9 +689,19 @@ function requestProviderText(provider, system, user, maxTime, job) {
 function prepareModelRequest(mode, question, selection) {
   const provider = selectedProvider(selection);
   const imageTokens = Array.isArray(selection && selection.imageTokens) ? selection.imageTokens : (selection && selection.imageToken ? [selection.imageToken] : []);
-  const attachments = imageTokens.map(function (token) { return chatImageAttachments[String(token)] || null; }).filter(Boolean);
+  const attachments = imageTokens.map(token => chatImageAttachments[String(token)]).filter(Boolean).map(item =>
+    !selection.compatibleImages && !selection.extensions && item.original &&
+    ((["image/gif","image/webp"].includes(item.original.mimeType) && (provider.protocol === "anthropic" || provider.id === "openai")) ||
+     (["image/heic","image/heif","image/webp"].includes(item.original.mimeType) && provider.protocol === "gemini"))
+      ? Object.assign({}, item, item.original) : item);
   const preset = mode === "question" ? selectedChatPreset(selection) : null;
   const presetInstruction = preset ? "\n\n用户选择的预设提示词（仅在不与上级安全要求冲突时遵循）：\n" + preset.content.trim() : "";
+  let mediaName = "";
+  if (mode === "question") {
+    try { mediaName = pathBasename(localMediaPath()); }
+    catch (_) { if (core.status.url) mediaName = String(core.status.title || ""); }
+  }
+  const mediaContext = mediaName ? "当前媒体文件名（仅供参考）：" + JSON.stringify(mediaName) + "\n\n" : "";
   const subtitleReference = selection && selection.subtitleReference && selection.subtitleReference.mode
     ? selection.subtitleReference
     : { mode: "follow" };
@@ -696,10 +718,11 @@ function prepareModelRequest(mode, question, selection) {
     const followupContext = followup && (followup.question || followup.answer)
       ? "\n\n上一轮对话（请将其作为补充语境）：\n用户问题：" + String(followup.question || "").slice(0, 8000) + "\n回答：" + String(followup.answer || "").slice(0, 24000)
       : "";
-    const system = attachments.length
-      ? "你是一个通用助手。用户附上了 " + attachments.length + " 张图片，图片是本次回答的首要依据，应按其顺序分析其中直接可见的内容。当前视频没有可读取字幕，因此不要声称了解未提供的其他视频内容；请区分图片中可见事实与推测。" + "使用用户所用语言，返回可读的 Markdown，不要输出 JSON。"
-      : "你是一个通用助手。当前视频没有可读取字幕，因此不得声称了解、总结、评价或引用视频内容。请明确说明回答不基于视频字幕，并直接回答用户的一般性问题。使用用户所用语言，返回可读的 Markdown，不要输出 JSON。";
-    return buildProviderRequest(provider, system + presetInstruction, question + followupContext, attachments);
+    const imageInstruction = attachments.length
+      ? "请以用户附上的图片为依据，按编号对应图片，区分直接可见的内容与推测。"
+      : "";
+    const system = "你是一个通用助手。" + imageInstruction + "使用用户所用语言，返回可读的 Markdown，不要输出 JSON。";
+    return buildProviderRequest(provider, system + presetInstruction, mediaContext + question + followupContext, attachments);
   }
   const limit = Math.max(8000, Math.min(200000, Number(pref("max_context_chars", 60000)) || 60000));
   const context = mode === "summary" ? boundedOverview(subtitle.cues, limit) : relevantContext(subtitle.cues, question, limit);
@@ -715,16 +738,9 @@ function prepareModelRequest(mode, question, selection) {
   const followupContext = followup && (followup.question || followup.answer)
     ? "\n\n上一轮对话（请将其作为补充语境）：\n用户问题：" + String(followup.question || "").slice(0, 8000) + "\n回答：" + String(followup.answer || "").slice(0, 24000)
     : "";
-  const user = (mode === "summary" ? "转录稿如下：\n" : "用户问题：" + question + followupContext + "\n\n相关字幕如下：\n") + context;
+  const user = (mode === "summary" ? "转录稿如下：\n" : mediaContext + "用户问题：" + question + followupContext + "\n\n相关字幕如下：\n") + context;
   const prepared = buildProviderRequest(provider, system, user, attachments);
-  const body = prepared.body;
-  // OpenRouter 的推理模型会把可见 reasoning 当作大量 SSE 增量返回。对于
-  // VTT 这类碎片化时间轴，个别模型可能长时间只输出推理而没有正文。
-  // 降低推理强度、隐藏推理增量并给出完成上限，可保留答案质量且不会阻塞 UI。
-  if (provider.id === "openrouter") {
-    body.max_completion_tokens = 8192;
-    body.reasoning = { effort: "low", exclude: true };
-  }
+  if (provider.id === "openrouter") prepared.body.max_completion_tokens = 8192;
   return prepared;
 }
 
@@ -744,7 +760,7 @@ function currentMediaTitle() {
 
 function sendSubtitleStatus() {
   const canFilm = currentMediaHasVideo();
-  post("media-capabilities",{hasVideo:canFilm});
+  post("media-capabilities",{hasVideo:canFilm, isImage:currentMediaIsImage(), identity:observedVideoIdentity});
   try {
     const subtitle = readCurrentSubtitle();
     const payload = { ok: true, title: currentMediaTitle(), cueCount: subtitle.cues.length, textLength: subtitle.textLength, canFilm: canFilm };
@@ -752,7 +768,7 @@ function sendSubtitleStatus() {
     post("film-subtitle-status", payload);
     post("caption-utilities-status", payload);
   } catch (error) {
-    const payload = { ok: false, title: currentMediaTitle(), message: "无法读取字幕，请加入外置字幕或识别字幕后重试。", canFilm: canFilm };
+    const payload = { ok: false, title: currentMediaTitle(), message: currentMediaIsImage() ? "当前图片可用于对话和笔记。" : "无法读取字幕，请加入外置字幕或识别字幕后重试。", canFilm: canFilm };
     post("subtitle-status", payload);
     post("film-subtitle-status", payload);
     post("caption-utilities-status", payload);
@@ -876,7 +892,13 @@ function observeCurrentVideo(sendNotice) {
   try { identity = localMediaPath(); } catch (_) { identity = String(core.status.url || ""); }
   if (!identity) return;
   const changed = !!observedVideoIdentity && observedVideoIdentity !== identity;
-  if (changed) resetNavigation();
+  if (changed) {
+    resetNavigation();
+    chatImageSessionEpoch++;
+    Object.keys(chatImageAttachments).forEach(key => delete chatImageAttachments[key]);
+    Object.values(activeRequests).forEach(job => job.cancel());
+    post("chat-media-reset", {});
+  }
   observedVideoIdentity = identity;
   if (sendNotice && changed) post("video-switched", { filename: pathBasename(identity) || "当前视频" });
 }
@@ -926,7 +948,22 @@ function localMediaPath() {
   throw new Error("当前不是本地媒体，无法在所在文件夹生成 SRT 字幕。");
 }
 
+function currentMediaIsImage() {
+  try {
+    const path = localMediaPath();
+    if (!isImageFilename(path)) return false;
+    // Animated image tracks can have a real multi-frame timeline.
+    if (/\.(gif|webp|avif|png)$/i.test(path)) {
+      const tracks=mpv.getNative("track-list");
+      const track=Array.isArray(tracks) && tracks.find(t=>t.type==="video" && !t.albumart);
+      if (!(track && track.image) && Number(mpv.getNumber("estimated-frame-count")) > 1) return false;
+    }
+    return true;
+  } catch (_) { return false; }
+}
+
 function currentMediaHasVideo() {
+  if (currentMediaIsImage()) return false;
   try {if(/\.(aac|aiff?|aifc|alac|amr|ape|caf|flac|m4a|m4b|mp2|mp3|oga|ogg|opus|wav|wma|mka|ac3|eac3|dts|au|snd|wv|tta)$/i.test(localMediaPath()))return false;}catch(_){}
   // 首选 mpv 的实际视频轨状态；文件扩展名只作为音频轨尚未完全加载时的保守回退。
   try {
@@ -978,6 +1015,10 @@ function mediaBasePath(videoPath) {
 
 function summaryOutputPath(videoPath) { return nextAvailableSubtitlePath(pathJoin(noteStorageDirectory(videoPath), mediaStem(videoPath) + ".summary.md")); }
 function chatOutputPath(videoPath) { return nextAvailableSubtitlePath(pathJoin(noteStorageDirectory(videoPath), mediaStem(videoPath) + ".chat.md")); }
+
+function defaultAnswerOutputPath(videoPath, mode) {
+  return mode === "summary" ? summaryOutputPath(videoPath) : chatOutputPath(videoPath);
+}
 
 // Save/file operations use mpv's detached launcher and a private result file.
 // They must not queue behind IINA utils.exec's serial waitUntilExit callbacks.
@@ -1041,6 +1082,27 @@ async function writeTextReplacing(path, content) {
   }
 }
 
+async function chooseAnswerSavePath(directory, filename) {
+  const script = [
+    "on run argv",
+    "  set initialFolder to (POSIX file (item 1 of argv)) as alias",
+    "  try",
+    '    set pickedFile to choose file name with prompt "Smart Caption · 另存为" default name (item 2 of argv) default location initialFolder',
+    "    return POSIX path of pickedFile",
+    "  on error number -128",
+    '    return ""',
+    "  end try",
+    "end run"
+  ].join("\n");
+  const result = await fileOperation("/usr/bin/osascript", ["-e", script, directory, filename], 300);
+  if (!result || result.status !== 0) {
+    throw new Error("无法打开保存位置选择器：" + String(result && result.stderr || "请确认视频目录可访问。").trim());
+  }
+  const path = String(result.stdout || "").replace(/\r?\n$/, "");
+  if (path && !path.startsWith("/")) throw new Error("保存位置选择器未返回有效的文件路径。");
+  return path;
+}
+
 async function saveAnswer(data) {
   const clientId = data && data.clientId;
   const answer = String((data && data.answer) || "").trim();
@@ -1048,14 +1110,27 @@ async function saveAnswer(data) {
   if (!answer) { post("save-error", { id: clientId, message: "没有可保存的回答。" }); return; }
   try {
     const videoPath = localMediaPath();
+    if (data.mediaPath && data.mediaPath !== videoPath) throw new Error("媒体已切换，请重新保存。");
     // Do not scan folders or probe filename collisions before showing Save As.
-    let outputPath=data&&data.saveAs?pathJoin(mediaDirectory(videoPath),mediaStem(videoPath)+(data.mode==='summary'?'.summary.md':'.chat.md')):(data&&data.mode==='summary'?summaryOutputPath(videoPath):chatOutputPath(videoPath));
-    if(data&&data.saveAs){const picker=pluginSourcePath('save-panel');const picked=await fileOperation(picker,[mediaDirectory(videoPath),pathBasename(outputPath)],300);if(!picked||picked.status!==0){if(/cancel|-128/i.test(String(picked&&picked.stderr))){post('save-cancelled',{id:clientId});return;}throw new Error('无法打开保存位置选择器：'+String(picked&&picked.stderr||'请确认插件安装完整、视频目录可访问。').trim());}const requested=String(picked.stdout||'').trim();if(!requested){post('save-cancelled',{id:clientId});return;}outputPath=nextAvailableSubtitlePath(/\.md$/i.test(requested)?requested:requested+'.md');if(localMediaPath()!==videoPath)throw new Error('视频已切换，请重新保存。');}
+    let outputPath = data.saveAs ? pathJoin(mediaDirectory(videoPath), mediaStem(videoPath) +
+      (data.mode === "summary" ? ".summary.md" : ".chat.md")) : defaultAnswerOutputPath(videoPath, data.mode);
+    if (!data.saveAs && data.expectedPath && data.expectedPath !== outputPath) {
+      post("save-path-changed", {id: clientId, outputPath, mediaPath: videoPath});
+      return;
+    }
+    if (data && data.saveAs) {
+      const requested = await chooseAnswerSavePath(mediaDirectory(videoPath), pathBasename(outputPath));
+      if (!requested) {
+        post("save-cancelled", {id: clientId});
+        return;
+      }
+      if (localMediaPath() !== videoPath) throw new Error("视频已切换，请重新保存。");
+      outputPath = nextAvailableSubtitlePath(/\.md$/i.test(requested) ? requested : requested + ".md");
+    }
+    const attachments = data.includeImage ? (completedChatImageAttachments[String(data.sourceClientId || "")] || []) : [];
     await ensureDirectory(mediaDirectory(outputPath));
     let placement=null;
     function imageDirectory(){if(!placement)placement=imagePlacement(videoPath,mediaDirectory(outputPath));return placement.directory;}
-    rememberSavedNote(videoPath,outputPath);
-    const attachments = data && data.includeImage ? (completedChatImageAttachments[String(data.sourceClientId || "")] || []) : [];
     let content = answer + "\n";
     if (attachments.length) {
       for (const attachment of attachments) {
@@ -1065,9 +1140,9 @@ async function saveAnswer(data) {
       }
       const imageLinks = [];
       for (const attachment of attachments) {
-        const imagePath = await saveChatImageAttachment(videoPath, attachment, imageSnapshots,imageDirectory());
-        const relativePath = imageLinkForNote(videoPath,mediaDirectory(outputPath),imagePath);
-        imageLinks.push("![" + pathBasename(imagePath) + "](<" + relativePath + ">)");
+        const imagePath = attachment.sourcePath || await saveChatImageAttachment(videoPath, attachment, imageSnapshots,imageDirectory());
+        const relativePath = attachment.sourcePath ? relativeMediaPath(mediaDirectory(outputPath), imagePath) : imageLinkForNote(videoPath,mediaDirectory(outputPath),imagePath);
+        imageLinks.push("![" + pathBasename(imagePath).replace(/[\[\]]/g, "\\$&") + "](<" + markdownFileLink(relativePath) + ">)");
       }
       content = imageLinks.join("\n\n") + "\n\n" + content;
     }
@@ -1076,12 +1151,21 @@ async function saveAnswer(data) {
         if(/^(https?:|data:)/i.test(reference))continue;
         const source=imageReferencePath(reference,noteStorageDirectory(videoPath));
         if(!file.exists(source)||!isImageFilename(source))continue;
-        const imagePath=await saveChatImageAttachment(videoPath,{name:pathBasename(source),mimeType:imageMimeType(source),base64:imageDataURL(source).split(',')[1]},imageSnapshots,imageDirectory());
+        if (isImageFilename(videoPath)) {
+          const link = markdownFileLink(relativeMediaPath(mediaDirectory(outputPath),source));
+          content=content.split('<'+reference+'>').join('<'+link+'>').split(']('+reference+')').join('](<'+link+'>)');
+          continue;
+        }
+        const imageName = pathBasename(source);
+        const image = { name: imageName, mimeType: imageMimeType(source), base64: imageDataURL(source).split(",")[1], videoPath: videoPath, videoTime: screenshotTimeFromName(imageName) };
+        const imagePath = await saveChatImageAttachment(videoPath, image, imageSnapshots, imageDirectory());
         const link=imageLinkForNote(videoPath,mediaDirectory(outputPath),imagePath);
         content=content.split('<'+reference+'>').join('<'+link+'>').split(']('+reference+')').join('](<'+link+'>)');
       }
     }
+    if (file.exists(outputPath)) throw new Error("保存路径已被占用，请重新选择。");
     await writeTextReplacing(outputPath, content);
+    rememberSavedNote(videoPath,outputPath);
     post("save-complete", { id: clientId, outputPath: outputPath });
   } catch (error) {
     try{await restoreImages(imageSnapshots);}catch(restoreError){error.message+="；图片恢复失败："+restoreError.message;}
@@ -1186,6 +1270,9 @@ function imageMimeType(path) {
   if (/\.jpe?g$/.test(lower)) return "image/jpeg";
   if (/\.gif$/.test(lower)) return "image/gif";
   if (/\.webp$/.test(lower)) return "image/webp";
+  if (/\.bmp$/.test(lower)) return "image/bmp";
+  if (/\.tiff?$/.test(lower)) return "image/tiff";
+  if (/\.(heic|heif|avif)$/.test(lower)) return "image/" + lower.split(".").pop();
   return "image/png";
 }
 
@@ -1342,6 +1429,9 @@ function galleryDirectory(videoPath) {
 // Keep paths tied to the media, including explicit Save As locations across restarts.
 function normalizeMediaPath(path){const parts=[];String(path).split('/').forEach(x=>{if(x==='..')parts.pop();else if(x&&x!=='.')parts.push(x);});return '/'+parts.join('/');}
 function relativeMediaPath(from,to){const a=normalizeMediaPath(from).split('/').filter(Boolean),b=normalizeMediaPath(to).split('/').filter(Boolean);let n=0;while(n<a.length&&a[n]===b[n])n++;return a.slice(n).map(()=> '..').concat(b.slice(n)).join('/')||'.';}
+function markdownFileLink(path) {
+  return String(path).split("/").map(encodeURIComponent).join("/");
+}
 function imageReferencePath(reference,directory){let raw=String(reference).replace(/^file:\/\//i,'');try{raw=decodeURIComponent(raw);}catch(_){}return normalizeMediaPath(raw.startsWith('/')?raw:pathJoin(directory,raw));}
 function mediaSavedNotes(videoPath){try{const all=JSON.parse(String(pref('media_saved_notes_v1','{}')));return Array.isArray(all[videoPath])?all[videoPath]:[];}catch(_){return [];}}
 function rememberSavedNote(videoPath,path){let all={};try{all=JSON.parse(String(pref('media_saved_notes_v1','{}')))||{};}catch(_){}const rows=Array.isArray(all[videoPath])?all[videoPath]:[];if(!rows.includes(path))rows.push(path);all[videoPath]=rows;preferences.set('media_saved_notes_v1',JSON.stringify(all));preferences.sync();}
@@ -1373,8 +1463,8 @@ async function saveChatImageAttachment(videoPath, attachment, snapshots, destina
   try {
     const result = await fileOperation("/usr/bin/base64", ["-D", "-i", utils.resolvePath(encoded), "-o", decoded]);
     if (!result || result.status !== 0 || !file.exists(decoded)) throw new Error("无法写入附图。");
-    const seconds=Number.isFinite(attachment.videoTime)?attachment.videoTime:screenshotTimeFromName(attachment.name);
-    if(seconds!==null && seconds>=0){
+    const seconds = attachment.videoPath === videoPath ? attachment.videoTime : undefined;
+    if (Number.isFinite(seconds) && seconds >= 0) {
       const output=pathJoin(directory,screenshotFilename(seconds,attachmentExtension(attachment)));
       if(snapshots&&!Object.prototype.hasOwnProperty.call(snapshots,output))snapshots[output]=snapshotImage(output);
       const copied=await fileOperation("/bin/cp",["-f",decoded,output]);
@@ -1398,9 +1488,9 @@ async function saveChatImageAttachment(videoPath, attachment, snapshots, destina
   }
 }
 
-function isImageFilename(name) { return /\.(?:png|jpe?g|gif|webp|bmp|tiff?)$/i.test(String(name || "")); }
+function isImageFilename(name) { return /\.(?:png|jpe?g|gif|webp|bmp|tiff?|heic|heif|avif)$/i.test(String(name || "")); }
 
-function galleryImageItems(videoPath){const directories=scanMediaFolders(videoPath,null,false).images,directory=galleryDirectory(videoPath),images=[];for(const folder of directories){for(const item of file.list(folder,{includeSubDir:false})){if(item.isDir||!isImageFilename(item.filename||item.path))continue;const path=resolveListedPath(folder,item),name=pathBasename(path);images.push({path,name,date:Number((name.match(/-(\d{13,})(?=\.[^.]+$)/)||[])[1])||0});}}return {directory,directories,images};}
+function galleryImageItems(videoPath){const directories=scanMediaFolders(videoPath,null,false).images,directory=galleryDirectory(videoPath),images=[];for(const folder of directories){for(const item of file.list(folder,{includeSubDir:false})){if(item.isDir||!isImageFilename(item.filename||item.path))continue;const path=resolveListedPath(folder,item),name=pathBasename(path);if(path===videoPath)continue;images.push({path,name,date:Number((name.match(/-(\d{13,})(?=\.[^.]+$)/)||[])[1])||0});}}return {directory,directories,images};}
 
 function imageDataURL(path) {
   const handle = file.handle(path, "read");
@@ -1445,7 +1535,7 @@ async function sendGalleryThumbnails(data) {
   }
 }
 
-function galleryPathAllowed(path,videoPath){const normalized=normalizeMediaPath(path);return normalized===path&&isImageFilename(path)&&scanMediaFolders(videoPath,null,false).images.includes(mediaDirectory(path));}
+function galleryPathAllowed(path,videoPath){const normalized=normalizeMediaPath(path);return normalized===path&&normalized!==videoPath&&isImageFilename(path)&&scanMediaFolders(videoPath,null,false).images.includes(mediaDirectory(path));}
 
 function gallerySafeName(value, previous) {
   let name = String(value || "").trim().replace(/[\\/:\0]/g, "");
@@ -1588,21 +1678,146 @@ async function takeGalleryShot() {
   } catch (error) { post("gallery-error", { message: "截图失败：" + (error && error.message ? error.message : String(error)) }); }
 }
 
-function rememberChatImage(path, source, metadata) {
-  if (!path || !file.exists(path) || !isImageFilename(path)) throw new Error("请选择 PNG、JPG、GIF、WebP、BMP 或 TIFF 图片。");
-  const handle = file.handle(path, "read");
-  let bytes;
-  try { bytes = handle.readToEnd(); } finally { try { handle.close(); } catch (_) {} }
-  if (!bytes || !bytes.length) throw new Error("无法读取所选图片。");
-  if (bytes.length > 12 * 1024 * 1024) throw new Error("图片超过 12 MB，请选择更小的图片。");
-  const token = "chat-image-" + Date.now() + "-" + Math.floor(Math.random() * 100000);
-  const attachment = { name: pathBasename(path), mimeType: imageMimeType(path), base64: bytesToBase64(bytes), source: source, sourcePath: source === "clipboard" || source === "frame" ? "" : String(path) };
-  const time = metadata && typeof metadata.videoTime === "number" ? metadata.videoTime : screenshotTimeFromName(pathBasename(path));
-  if(time !== null && Number.isFinite(time) && time >= 0) attachment.videoTime=time;
-  if(source==="frame" && Number.isFinite(time))attachment.name=screenshotFilename(time,attachmentExtension(attachment));
-  if(metadata && metadata.videoName)attachment.videoName=String(metadata.videoName);
+function registerChatImage(attachment) {
+  const token = "chat-image-" + Date.now() + "-" + Math.random().toString(36).slice(2);
   chatImageAttachments[token] = attachment;
-  post("chat-image-selected", { token: token, name: attachment.name, source: source, sourcePath: attachment.sourcePath, preview: "data:" + attachment.mimeType + ";base64," + attachment.base64 });
+  return token;
+}
+
+function postChatImage(attachment) {
+  const token = registerChatImage(attachment);
+  post("chat-image-selected", {
+    token: token,
+    name: attachment.name,
+    source: attachment.source,
+    preview: "data:" + attachment.mimeType + ";base64," + attachment.base64
+  });
+}
+
+async function importChatImage(data) {
+  const epoch = chatImageSessionEpoch;
+  const id = String(data && data.id || "");
+  if (!id) return;
+  try {
+    const name = pathBasename(data.name);
+    const mimeType = String(data.mimeType || "").toLowerCase();
+    const base64 = String(data.base64 || "");
+    if (!/^image\/(png|jpeg|gif|webp|bmp|tiff|heic|heif|avif)$/.test(mimeType)) {
+      throw new Error("请选择 PNG、JPEG、HEIC、HEIF、AVIF、GIF、WebP、BMP 或 TIFF 图片。");
+    }
+    const padding = base64.endsWith("==") ? 2 : (base64.endsWith("=") ? 1 : 0);
+    if (!base64 || base64.length % 4 !== 0 || /[^A-Za-z0-9+/]/.test(base64.slice(0, base64.length - padding))) {
+      throw new Error("无法读取所选图片。");
+    }
+    if (base64.length * 3 / 4 - padding > 64 * 1024 * 1024) {
+      throw new Error("拖入图片限64 MB，更大的原图请使用“浏览”。");
+    }
+    if (data.hasAttachments && data.model && !supportsMultipleChatImages(data)) {
+      throw new Error("当前模型未配置多图片输入能力，仍可保留一张图片后发送。");
+    }
+    const path = utils.resolvePath("@tmp/chat-import-" + Date.now() + "-" + Math.random().toString(36).slice(2));
+    try {
+      await writeImageBase64(path, base64);
+      const attachment = await loadChatImage(path, name, "import");
+      if (epoch !== chatImageSessionEpoch) throw new Error("图片会话已切换");
+      const token = registerChatImage(attachment);
+      post("chat-image-import-result", { id, token, preview:"data:"+attachment.mimeType+";base64,"+attachment.base64 });
+    } finally { cleanupRequestFile(path); }
+  } catch (error) {
+    post("chat-image-import-result", { id: id, error: String(error.message || error) });
+  }
+}
+
+async function loadChatImage(path, name, source) {
+  const temp = utils.resolvePath("@tmp/chat-compatible-"+Date.now()+"-"+Math.random().toString(36).slice(2));
+  try {
+    const result = await fileOperation("/usr/bin/osascript", ["-l", "JavaScript", pluginSourcePath("image-input.js"), path, temp]);
+    const [original, converted, direct] = String(result && result.stdout || "").trim().split(/\s+/);
+    if (!result || result.status !== 0 || !converted) {
+      if (!["heic","heif","avif"].includes(original)) throw new Error("系统无法解码此图片，请确认文件完整且为支持的格式。");
+      const ffmpeg=[String(pref("asr_ffmpeg_path","")), "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].find(p=>p && file.exists(p));
+      if (!ffmpeg) throw new Error("系统解码失败，可在 ASR 设置中指定 FFmpeg 后重试。");
+      const pixels=temp+"-pixels.png";
+      try {
+        const decoded=await fileOperation(ffmpeg, ["-nostdin","-v","error","-y","-protocol_whitelist","file","-f","mov","-i",path,
+          "-frames:v","1","-c:v","png","-f","image2","-update","1",pixels]);
+        if (!decoded || decoded.status!==0) throw new Error("系统和 FFmpeg 均无法解码该图片。");
+        const image=await loadChatImage(pixels,name,"import");
+        image.source=source;
+        if (["current","browse","gallery"].includes(source)) image.sourcePath=path;
+        return image;
+      } finally { cleanupRequestFile(pixels); }
+    }
+    const actual = converted === "original" ? original : converted;
+    const encoded = imageDataURL(converted === "original" ? path : temp).split(",")[1];
+    if (!encoded) throw new Error("图片内容为空。");
+    const attachment = {name:name || "附图", source, mimeType:"image/"+actual, base64:encoded};
+    if (["current","browse","gallery"].includes(source)) attachment.sourcePath=path;
+    if (["webp","gif","heic","heif"].includes(original) && direct === "direct") {
+      attachment.original={mimeType:"image/"+original,base64:imageDataURL(path).split(",")[1]};
+    }
+    return attachment;
+  } finally { cleanupRequestFile(temp); }
+}
+
+// Called only after an explicit image-format rejection and before any output.
+async function compatibleRetry(prepared, attachments) {
+  const next=Object.assign({},prepared,{body:JSON.parse(JSON.stringify(prepared.body))});
+  const protocol=prepared.protocol;
+  const fields=protocol==="gemini" ? next.body.contents[0].parts.filter(x=>x.inlineData) :
+    next.body.messages[next.body.messages.length-1].content.filter(x=>x.type==="image"||x.type==="image_url");
+  for (let i=0;i<fields.length;i++) {
+    const field=fields[i], attachment=attachments[i];
+    const current=field.inlineData ? field.inlineData.mimeType : field.source ? field.source.media_type : field.image_url.url.split(";")[0].slice(5);
+    let mimeType=attachment.mimeType, base64=attachment.base64;
+    if (current===mimeType) {
+      const input=utils.resolvePath("@tmp/chat-retry-"+Date.now()+"-"+Math.random().toString(36).slice(2)), out=input+"-out";
+      try {
+        await writeImageBase64(input,base64);
+        const res=await fileOperation("/usr/bin/osascript",["-l","JavaScript",pluginSourcePath("image-input.js"),input,out,"alternate"]);
+        const format=String(res && res.stdout || "").trim().split(/\s+/)[1];
+        if (!res || res.status!==0 || !format) throw new Error("无法生成替代格式。");
+        mimeType="image/"+format;base64=imageDataURL(out).split(",")[1];
+      } finally { cleanupRequestFile(input);cleanupRequestFile(out); }
+    }
+    if(field.inlineData) field.inlineData={mimeType,data:base64};
+    else if(field.source) field.source={type:"base64",media_type:mimeType,data:base64};
+    else field.image_url.url="data:"+mimeType+";base64,"+base64;
+  }
+  return next;
+}
+
+async function rememberChatImage(path, source, metadata) {
+  const epoch = chatImageSessionEpoch;
+  const attachment = await loadChatImage(path, pathBasename(path), source);
+  if (epoch !== chatImageSessionEpoch) return;
+  if (metadata && Number.isFinite(metadata.videoTime) && metadata.videoTime >= 0) {
+    attachment.videoTime = metadata.videoTime;
+    attachment.videoPath = metadata.videoPath;
+    if (source === "frame") attachment.name = screenshotFilename(attachment.videoTime, attachmentExtension(attachment));
+  }
+  postChatImage(attachment);
+}
+
+function saveClipboardChatImage(path) {
+  const script = [
+    'ObjC.import("AppKit");',
+    'function run(argv) {',
+    '  const pasteboard = $.NSPasteboard.generalPasteboard;',
+    '  if (pasteboard.isNil()) return;',
+    '  const type = pasteboard.availableTypeFromArray(["public.png", "public.tiff", "public.jpeg"]);',
+    '  if (type.isNil()) return;',
+    '  let png = pasteboard.dataForType(type);',
+    '  if (png.isNil()) return;',
+    '  if (ObjC.unwrap(type) !== "public.png") {',
+    '    const bitmap = $.NSBitmapImageRep.imageRepWithData(png);',
+    '    if (bitmap.isNil()) return;',
+    '    png = bitmap.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $({}));',
+    '  }',
+    '  if (!png.isNil() && png.writeToFileAtomically(argv[0], true)) return "saved";',
+    '}'
+  ].join("\n");
+  return utils.exec("/usr/bin/osascript", ["-l", "JavaScript", "-e", script, path]);
 }
 
 async function selectChatImage(data) {
@@ -1610,30 +1825,32 @@ async function selectChatImage(data) {
   const source = String(data && data.source || "");
   try {
     if (source === "frame") {
+      if (currentMediaIsImage()) { await rememberChatImage(localMediaPath(), "current"); return; }
       if(!currentMediaHasVideo())throw new Error("音频文件不支持截图。");
       const videoPath = localMediaPath();
-      const imageMetadata={videoTime:Math.max(0,mpv.getNumber("time-pos")||0),videoName:pathBasename(videoPath)};
+      const imageMetadata = { videoTime: mpv.getNumber("time-pos"), videoPath: videoPath };
       const tempPath = utils.resolvePath("@tmp/smart-caption-chat-frame-" + Date.now() + "-" + Math.floor(Math.random()*100000) + "." + screenshotFileExtension());
       try {
         mpv.command("screenshot-to-file", [tempPath, "video"]);
         for (let attempt = 0; attempt < 12; attempt += 1) {
           await delay(120);
-          if (file.exists(tempPath)) { if(epoch !== chatImageSessionEpoch)return; rememberChatImage(tempPath, source, imageMetadata); return; }
+          if (file.exists(tempPath)) { if(epoch !== chatImageSessionEpoch)return; await rememberChatImage(tempPath, source, imageMetadata); return; }
         }
         throw new Error("播放器没有完成当前画面截图。");
       } finally { try { if (file.exists(tempPath)) cleanupRequestFile(tempPath); } catch (_) {} }
     }
     if (source === "clipboard") {
-      const tempPath = utils.resolvePath("@tmp/smart-caption-clipboard-" + Date.now() + ".png");
+      const tempPath = utils.resolvePath("@tmp/smart-caption-clipboard-" + Date.now() + "-" + Math.random().toString(36).slice(2) + ".png");
       try {
-      const result = await utils.exec("/bin/sh", ["-c", "/usr/bin/pbpaste -Prefer png > \"$1\"", "--", tempPath]);
-      if (!result || result.status !== 0 || !file.exists(tempPath)) throw new Error("剪贴板中没有可用图片。");
-      if(epoch !== chatImageSessionEpoch)return; rememberChatImage(tempPath, source);
+        const result = await saveClipboardChatImage(tempPath);
+        if (!result || result.status !== 0 || !file.exists(tempPath)) throw new Error("剪贴板中没有可用图片。");
+        if (epoch === chatImageSessionEpoch) await rememberChatImage(tempPath, source);
       } finally { try { cleanupRequestFile(tempPath); } catch (_) {} }
       return;
     }
-    const videoPath = localMediaPath();
-    const location = source === "gallery" ? galleryDirectory(videoPath) : "/";
+    const gallery = source === "gallery";
+    const videoPath = gallery ? localMediaPath() : "";
+    const location = gallery ? galleryDirectory(videoPath) : "/";
     if (source === "gallery") await ensureDirectory(location);
     const script = "set initialFolder to POSIX file " + appleScriptString(location + "/") + " as alias\n" +
       "set selectedImage to choose file with prompt \"选择图片\" default location initialFolder\n" +
@@ -1644,9 +1861,12 @@ async function selectChatImage(data) {
       throw new Error("无法打开图片选择器。");
     }
     if(epoch !== chatImageSessionEpoch)return;
-    rememberChatImage(String(result.stdout || "").trim(), source === "gallery" ? source : "browse");
+    const path = String(result.stdout || "").trim();
+    const time = gallery ? screenshotTimeFromName(pathBasename(path)) : null;
+    const metadata = time !== null && galleryPathAllowed(path, videoPath) ? { videoTime: time, videoPath: videoPath } : null;
+    await rememberChatImage(path, gallery ? "gallery" : "browse", metadata);
   } catch (error) {
-    post("chat-image-error", { message: error && error.message ? error.message : String(error) });
+    if (epoch === chatImageSessionEpoch) post("chat-image-error", { message: error && error.message ? error.message : String(error) });
   }
 }
 
@@ -1673,17 +1893,7 @@ function restoreChatImage(data) {
     post("chat-image-error", { message: "无法恢复该对话中的图片。" });
     return;
   }
-  attachments.slice().reverse().forEach(function (attachment) {
-    const token = "chat-image-restore-" + Date.now() + "-" + Math.floor(Math.random() * 100000);
-    chatImageAttachments[token] = attachment;
-    post("chat-image-selected", {
-      token: token,
-      name: attachment.name,
-      source: attachment.source || "",
-      sourcePath: attachment.sourcePath || "",
-      preview: "data:" + attachment.mimeType + ";base64," + attachment.base64
-    });
-  });
+  attachments.forEach(postChatImage);
 }
 
 async function selectChatSubtitleReference(data) {
@@ -1702,9 +1912,9 @@ async function selectChatSubtitleReference(data) {
     }
     const path = String(result.stdout || "").trim();
     const subtitle = readSubtitleFile(path);
-    post("chat-subtitle-reference-selected", { mode: "preview", path: path, name: pathBasename(path), cueCount: subtitle.cues.length });
+    post("chat-subtitle-reference-selected", { id: data.id, mode: "preview", path: path, name: pathBasename(path), cueCount: subtitle.cues.length });
   } catch (error) {
-    post("chat-subtitle-reference-error", { message: error && error.message ? error.message : String(error) });
+    post("chat-subtitle-reference-error", { id: data.id, message: error && error.message ? error.message : String(error) });
   }
 }
 
@@ -2845,6 +3055,7 @@ async function runMediaASR(videoPath,data,job,emit){
 }
 
 function generateCaption(data) {
+  if (currentMediaIsImage()) {post("caption-error",{id:data.clientId,message:"图片不支持语音识别。"});return;}
   const jobId = "caption-" + (++captionSequence);
   const clientId = data && data.clientId;
   const engine = String(data && data.engine || "bijian");
@@ -2935,11 +3146,198 @@ function providerError(payload, fallback) {
   return fallback;
 }
 
-function requestModel(mode, question, prepared, clientId) {
+function trimRepeatedAnswerTail(text) {
+  const end = text.trimEnd().length;
+  const maxWidth = Math.min(240, Math.floor(end / 3));
+  for (let width = 2; width <= maxWidth; width += 1) {
+    const copies = Math.max(3, Math.ceil(36 / width));
+    let start = end - copies * width;
+    if (start < 0) continue;
+    const unit = text.slice(end - width, end);
+    if (text.slice(end - 2 * width, end - width) !== unit || !/\p{L}/u.test(unit)) continue;
+    if (text.slice(start, end) !== unit.repeat(copies)) continue;
+    while (start >= width && text.slice(start - width, start) === unit) start -= width;
+    return text.slice(0, start + width).trimEnd();
+  }
+  return "";
+}
+
+const openRouterReasoningCatalog = new Map();
+let openRouterCatalogRefreshAt = 0;
+let openRouterCatalogRequest;
+
+function officialOpenRouterEndpoint() {
+  return String(pref(PROVIDERS.openrouter.endpointPref, "") || PROVIDERS.openrouter.defaultEndpoint).trim().replace(/\/$/, "") ===
+    PROVIDERS.openrouter.defaultEndpoint;
+}
+
+function refreshOpenRouterReasoningCatalog() {
+  if (openRouterCatalogRequest) return openRouterCatalogRequest;
+  if (!officialOpenRouterEndpoint() || Date.now() < openRouterCatalogRefreshAt) return Promise.resolve();
+  openRouterCatalogRefreshAt = Date.now() + 60000;
+  openRouterCatalogRequest = Promise.resolve().then(() => fileOperation("/usr/bin/curl",
+    ["-fsS", "--connect-timeout", "3", "--max-time", "7", "--max-filesize", "8000000", "https://openrouter.ai/api/v1/models"], 9))
+    .then(result => {
+      if (result.status !== 0) return;
+      const models = JSON.parse(result.stdout).data;
+      if (!Array.isArray(models) || !models.length) return;
+      openRouterReasoningCatalog.clear();
+      models.forEach(model => {
+        if (!model) return;
+        if (typeof model.id === "string") openRouterReasoningCatalog.set(model.id.toLowerCase(), model);
+        if (typeof model.canonical_slug === "string") openRouterReasoningCatalog.set(model.canonical_slug.toLowerCase(), model);
+      });
+      openRouterCatalogRefreshAt = Date.now() + 3600000;
+    }).catch(() => {}).finally(() => { openRouterCatalogRequest = null; });
+  return openRouterCatalogRequest;
+}
+
+function openAIReasoningPolicy(model) {
+  if (/^(?:o[134](?:-|$)|gpt-(?:5(?:\.\d+)?|6(?:\.\d+)?)(?:-|$))/.test(model) &&
+      !/-(?:chat|instant|image|search|audio|tts|pro)(?:-|$)/.test(model)) {
+    return {on: true, off: /^gpt-(?:5\.[1-6]|6(?:-luna|-sol|\.1-terra))(?:-|$)/.test(model)};
+  }
+  return {on: false, off: false};
+}
+
+function chatReasoningPolicy(provider, name) {
+  const model = String(name || "").toLowerCase().replace(/^models\//, "");
+  const none = {on: false, off: false};
+  if (!model) return none;
+  if (provider === "openrouter") {
+    const found = officialOpenRouterEndpoint() && (openRouterReasoningCatalog.get(model) ||
+      openRouterReasoningCatalog.get(model.split(":")[0]));
+    const metadata = found && found.reasoning;
+    if (metadata || (found && (found.supported_parameters || []).includes("reasoning"))) {
+      const efforts = Array.isArray(metadata?.supported_efforts) ? metadata.supported_efforts.filter(effort => typeof effort === "string") : [];
+      const positive = efforts.filter(effort => effort !== "none");
+      return {on: !efforts.length || positive.length > 0,
+        off: metadata ? metadata.mandatory !== true && (!efforts.length || efforts.includes("none") || metadata.mandatory === false) : false,
+        effort: [metadata && metadata.default_effort, "medium", "low", ...positive]
+          .find(effort => effort && effort !== "none" && (!positive.length || positive.includes(effort))) || "medium"};
+    }
+    if (found && !model.startsWith("~")) return none;
+    const alias = model.replace(/^~/, "");
+    if (/^openai\//.test(alias)) {
+      if (/^openai\/gpt-(?:luna|sol|terra)-latest$/i.test(alias)) return {on: true, off: /luna|terra/.test(alias), effort: "medium"};
+      if (alias === "openai/gpt-astra-latest") return {on: true, off: false, effort: "medium"};
+      return openAIReasoningPolicy(alias.slice(7));
+    }
+    if (/^(?:google\/gemini-(?:2\.5|[3-9](?:[.-]|$)|flash-latest|pro-latest)|anthropic\/claude-.+latest|deepseek\/deepseek-(?:r1|v[34])|z-ai\/glm-(?:flash-latest|latest|4\.[5-9]|5))/i.test(alias) &&
+        !/-(?:tts|image|embedding)(?:-|$)/.test(alias)) {
+      return {on: true, off: /^google\/gemini-2\.5-flash(?:-|$)/.test(alias), effort: "low"};
+    }
+    return none;
+  }
+  if (provider === "gemini") {
+    if (/^gemini-2\.5-(?:flash|pro)(?:-|$)/.test(model) && !/-(tts|image|native-audio)(?:-|$)/.test(model)) {
+      return {on: true, off: model.includes("-flash"), method: "gemini-budget"};
+    }
+    if (/^(?:gemini-[3-9](?:\.\d+)?-(?:flash|pro|carbon|argon|neon|hydrogen)|gemini-(?:flash|pro)-latest)/.test(model) &&
+        !/-(tts|image|native-audio|live)(?:-|$)/.test(model)) {
+      return {on: true, off: false, method: "gemini-level"};
+    }
+  }
+  if (provider === "claude") {
+    if (/^claude-(?:opus-4-[678](?:-|$)|sonnet-4-6(?:-|$)|(?:opus|sonnet|haiku|fable|mythos)-5(?:-|$)|mythos-preview$)/.test(model)) {
+      const always = /^claude-(?:opus-5-5|(?:mythos|fable)-|sonnet-5-5)/.test(model);
+      return {on: true, off: !always, defaultOn: /-5(?:-|$)|-mythos-preview$/.test(model), method: "adaptive"};
+    }
+    if (/^claude-(?:(?:opus|sonnet)-4(?:$|-(?:20\d{6}|[015](?:-|$)))|haiku-4-5(?:-|$)|3-7-sonnet(?:-|$))/.test(model)) {
+      return {on: true, off: true, method: "extended"};
+    }
+  }
+  if (provider === "openai") return openAIReasoningPolicy(model);
+  if (provider === "deepseek" && /^deepseek-(?:flash|v4(?:-|$)|v3\.2(?:-|$))/.test(model)) {
+    return {on: true, off: !model.includes("speciale"), method: "thinking"};
+  }
+  if (provider === "deepseek" && model === "deepseek-reasoner") return {on: true, off: false};
+  if (provider === "siliconflow" && /(?:^|\/)(?:qwen3(?:[.5-9]|-)|deepseek-v(?:3\.2|4)(?:-|$))/.test(model) &&
+      !/(?:embedding|reranker|instruct|qwen3-vl)/.test(model)) {
+    return {on: true, off: !model.includes("speciale"), method: "siliconflow"};
+  }
+  if (provider === "zhipu" && /^glm-(?:4\.[567]|5)(?:[.-]|$)/.test(model)) {
+    return {on: true, off: /^glm-4\.[56](?:-|$)/.test(model), method: "thinking"};
+  }
+  if (provider === "omlx" || provider === "ollama") {
+    if (/(?:qwen3(?:[._-][5-9]|(?:[:-]|$))|gemma-?4)/.test(model) && !/(?:qwen3-vl|embedding|reranker|instruct)/.test(model)) {
+      return {on: true, off: true, method: provider};
+    }
+    if (/(?:gpt-oss|qwq|deepseek-r1|qwen3-vl.*thinking)/.test(model)) return {on: true, off: false, method: provider === "ollama" ? "ollama" : undefined};
+  }
+  return none;
+}
+
+standaloneWindow.onMessage("chat-reasoning-capability", function (data) {
+  if (!data || !data.id) return;
+  const send = () => {
+    const {on, off} = chatReasoningPolicy(data.provider, data.model);
+    post("chat-reasoning-capability", {id: data.id, on, off});
+  };
+  send();
+  if (data.provider === "openrouter" && officialOpenRouterEndpoint()) refreshOpenRouterReasoningCatalog().then(send);
+});
+
+function configureChatDiagnostics(prepared, display, provider, requested) {
+  prepared.display = display === "all" || display === "reasoning" ? display : "none";
+  const show = prepared.display !== "none";
+  const policy = chatReasoningPolicy(provider, prepared.model);
+  const mode = (requested === "on" && policy.on) || (requested === "off" && policy.off) ? requested : "auto";
+  prepared.reasoningMode = mode;
+  const body = prepared.body;
+  if (provider === "openrouter") {
+    if (mode === "on") body.reasoning = {enabled: true, effort: policy.effort || "medium", ...(show ? {exclude: false} : {})};
+    else if (mode === "off") body.reasoning = {enabled: false};
+    else if (show && policy.on) body.reasoning = {exclude: false};
+  } else if (policy.method === "gemini-budget" || policy.method === "gemini-level") {
+    const config = {};
+    if (show && mode !== "off") config.includeThoughts = true;
+    if (mode === "on" || mode === "off") {
+      if (policy.method === "gemini-budget") config.thinkingBudget = mode === "on" ? 1024 : 0;
+      else config.thinkingLevel = "LOW";
+    }
+    if (Object.keys(config).length) body.generationConfig.thinkingConfig = config;
+  } else if (policy.method === "adaptive" || policy.method === "extended") {
+    if (mode === "off") body.thinking = {type: "disabled"};
+    else if (mode === "on" || (show && policy.defaultOn)) {
+      body.thinking = policy.method === "adaptive"
+        ? {type: "adaptive", ...(show ? {display: "summarized"} : {})}
+        : {type: "enabled", budget_tokens: 1024};
+      delete body.temperature;
+    }
+  } else if (mode !== "auto") {
+    if (provider === "openai") {
+      body.reasoning_effort = mode === "on" ? "medium" : "none";
+      if (mode === "on") delete body.temperature;
+    } else if (policy.method === "thinking") body.thinking = {type: mode === "on" ? "enabled" : "disabled"};
+    else if (policy.method === "siliconflow") body.enable_thinking = mode === "on";
+    else if (policy.method === "omlx") body.chat_template_kwargs = {enable_thinking: mode === "on"};
+    else if (policy.method === "ollama") body.reasoning_effort = mode === "on" ? "medium" : "none";
+  }
+}
+
+function openAIReasoning(delta) {
+  if (!delta) return "";
+  if (typeof delta.reasoning === "string" && delta.reasoning) return delta.reasoning;
+  if (typeof delta.reasoning_content === "string" && delta.reasoning_content) return delta.reasoning_content;
+  return (Array.isArray(delta.reasoning_details) ? delta.reasoning_details : []).map(function (part) {
+    return part && (part.type === "reasoning.text" ? part.text : part.type === "reasoning.summary" ? part.summary : "") || "";
+  }).join("");
+}
+
+function requestModel(mode, question, prepared, clientId, fallback) {
   const requestId = "subtitle-ai-" + (++requestSequence);
   const requestFile = "@tmp/" + requestId + ".json";
-  prepared.body.stream = true;
-  const bodyText = JSON.stringify(prepared.body);
+  const guardRepetition = prepared.provider === PROVIDERS.omlx.name &&
+    /(?:^|\/)Huihui-Qwen3-VL-8B-(?:abliterated-6bit|Instruct-abliterated-q6-mlx)$/i.test(prepared.model);
+  const body = Object.assign({}, prepared.body, { stream: true });
+  if (guardRepetition) {
+    // Let oMLX use the configured model temperature instead of the generic chat default.
+    delete body.temperature;
+    body.repetition_penalty = 1.1;
+    body.max_tokens = mode === "summary" ? 4096 : 2048;
+  }
+  const bodyText = JSON.stringify(body);
   let completed = false;
   const processJob = {cancelled:false, leases:[]};
   function stopProcess(){processJob.cancelled=true;processJob.leases.forEach(cleanupRequestFile);}
@@ -2947,50 +3345,160 @@ function requestModel(mode, question, prepared, clientId) {
   let streamBuffer = "";
   let fullOutput = "";
   let streamedText = "";
+  let receivedSSE = false;
+  let streamToolCall = false;
+  let reasoningReported = false;
+  let streamError = "";
+  let terminalTimer = null;
+  let stage = "";
+  let toolSequence = 0;
   let pendingDelta = "";
+  let pendingDiagnostics = [];
   let flushTimer = null;
 
   function flushDelta() {
     if (flushTimer) clearTimeout(flushTimer);
     flushTimer = null;
-    if (!pendingDelta) return;
-    post("stream-delta", { id: clientId, text: pendingDelta });
+    if (pendingDiagnostics.length) post("stream-diagnostics", {id: clientId, entries: pendingDiagnostics});
+    pendingDiagnostics = [];
+    if (pendingDelta) post("stream-delta", { id: clientId, text: pendingDelta });
     pendingDelta = "";
+  }
+
+  function setStage(next) {
+    if (next === stage) return;
+    stage = next;
+    post("stream-stage", {id: clientId, stage: next});
+  }
+
+  function diagnostic(kind, text, key, name) {
+    if (kind === "tool" ? prepared.display !== "all" : prepared.display !== "all" && prepared.display !== "reasoning") return;
+    if (!text && !name) return;
+    pendingDiagnostics.push({kind, text, key, name});
+    if (!flushTimer) flushTimer = setTimeout(flushDelta, 70);
+  }
+
+  function reasoning(text) {
+    if (!text) return;
+    if (!streamedText) setStage("思考中");
+    diagnostic("reasoning", text);
   }
 
   function queueDelta(text) {
     if (!text) return;
+    setStage("生成中");
     streamedText += text;
+    if (guardRepetition && !streamToolCall && !streamError) {
+      const answer = trimRepeatedAnswerTail(streamedText);
+      if (answer) {
+        pendingDelta = "";
+        pluginConsole.log("[字幕智能助手] " + requestId + " 已停止重复生成");
+        finishSuccess(answer);
+        return;
+      }
+    }
     pendingDelta += text;
     if (!flushTimer) flushTimer = setTimeout(flushDelta, 70);
+  }
+
+  function finishStream() {
+    if (streamError) finishError(streamError);
+    else if (streamToolCall) finishError("模型请求调用工具。可以在对话扩展中选择要使用的工具。");
+    else if (streamedText.trim()) finishSuccess(streamedText);
+    else finishError("已收到模型的流式响应，但未收到回答正文。");
+  }
+
+  function terminal(reason) {
+    if (!reason || reason === "FINISH_REASON_UNSPECIFIED" || terminalTimer) return;
+    // Allow trailing chunks (usage, metadata, or an explicit stream error).
+    terminalTimer = setTimeout(finishStream, 300);
+  }
+
+  function anthropicBlock(block, key) {
+    if (!block) return;
+    if (block.type === "text") queueDelta(block.text);
+    if (block.type === "thinking") reasoning(block.thinking);
+    if (block.type === "redacted_thinking") reasoningReported = true;
+    if (block.type === "tool_use" || block.type === "server_tool_use") {
+      streamToolCall = streamToolCall || block.type === "tool_use";
+      diagnostic("tool", block.input && Object.keys(block.input).length ? JSON.stringify(block.input) : "", key, block.name);
+    }
+  }
+
+  function geminiPart(part) {
+    if (!part) return;
+    if (part.thought) reasoning(part.text);
+    else queueDelta(part.text);
+    if (part.functionCall) {
+      streamToolCall = true;
+      diagnostic("tool", JSON.stringify(part.functionCall.args || {}), "gemini-" + (++toolSequence), part.functionCall.name);
+    }
+  }
+
+  function openAITools(delta) {
+    if (!delta) return;
+    const calls = Array.isArray(delta.tool_calls) ? delta.tool_calls.slice() : [];
+    if (delta.function_call) calls.push({index: 0, function: delta.function_call});
+    calls.forEach(function (call, index) {
+      const fn = call && call.function;
+      if (!call) return;
+      if (fn) streamToolCall = true;
+      diagnostic("tool", fn && fn.arguments || "", "openai-" + (call.index == null ? index : call.index),
+        fn && fn.name || (call.type !== "function" ? call.type : ""));
+    });
+  }
+
+  function observeReasoning(payload, message) {
+    const details = message && message.reasoning_details;
+    reasoningReported = reasoningReported || Number(payload.usage?.completion_tokens_details?.reasoning_tokens) > 0 ||
+      Number(payload.usageMetadata?.thoughtsTokenCount) > 0 ||
+      (Array.isArray(details) && details.some(part => part && part.type === "reasoning.encrypted"));
   }
 
   function parseStreamLine(line) {
     line = String(line || "").trim();
     if (!line || line.indexOf("data:") !== 0) return;
     const value = line.slice(5).trim();
-    if (!value || value === "[DONE]") return;
+    if (!value) return;
+    if (value === "[DONE]") { receivedSSE = true; finishStream(); return; }
     let payload;
     try { payload = JSON.parse(value); } catch (_) { return; }
+    if (!payload || typeof payload !== "object") return;
+    receivedSSE = true;
+    observeReasoning(payload, (payload.choices || [])[0]?.delta || (payload.choices || [])[0]?.message);
+    if (payload.error) {
+      streamError = providerError(payload, "接口在生成过程中返回错误。");
+      finishStream();
+      return;
+    }
     if (prepared.protocol === "anthropic") {
-      const text = payload && payload.delta && payload.delta.text;
-      if (text) { post("stream-stage", { id: clientId, stage: "生成中" }); queueDelta(String(text)); }
+      const key = "anthropic-" + payload.index;
+      const delta = payload.delta || {};
+      anthropicBlock(payload.content_block, key);
+      if (delta.type === "text_delta") queueDelta(delta.text);
+      if (delta.type === "thinking_delta") reasoning(delta.thinking);
+      if (delta.type === "input_json_delta") diagnostic("tool", delta.partial_json, key);
+      if (payload.type === "message_stop") finishStream();
+      else if (payload.type === "message_delta") terminal(delta.stop_reason);
       return;
     }
     if (prepared.protocol === "gemini") {
-      const text = payload && payload.candidates && payload.candidates[0] && payload.candidates[0].content && payload.candidates[0].content.parts && payload.candidates[0].content.parts.map(function (part) { return part.text || ""; }).join("");
-      if (text) { post("stream-stage", { id: clientId, stage: "生成中" }); queueDelta(String(text)); }
+      const candidate = (payload.candidates || [])[0];
+      if (!candidate) return;
+      ((candidate.content && candidate.content.parts) || []).forEach(geminiPart);
+      terminal(candidate.finishReason);
       return;
     }
-    const choice = payload && payload.choices && payload.choices[0];
-    const delta = choice && choice.delta;
-    const content = delta && delta.content;
-    const reasoning = delta && (delta.reasoning_content || delta.reasoning);
-    if (reasoning && !streamedText) post("stream-stage", { id: clientId, stage: "思考中" });
-    if (content) {
-      post("stream-stage", { id: clientId, stage: "生成中" });
-      queueDelta(Array.isArray(content) ? content.map(function (part) { return part.text || ""; }).join("") : String(content));
-    }
+    const choice = (payload.choices || [])[0];
+    if (!choice) return;
+    const delta = choice.delta || choice.message || {};
+    openAITools(delta);
+    reasoning(openAIReasoning(delta));
+    const content = delta.content;
+    queueDelta(Array.isArray(content) ? content.map(function (part) { return part && part.text || ""; }).join("") : content);
+    if (choice.finish_reason === "tool_calls" || choice.finish_reason === "function_call") streamToolCall = true;
+    if (choice.finish_reason === "error") streamError = providerError(payload, "模型生成过程中发生错误。");
+    terminal(choice.finish_reason);
   }
 
   function consumeStreamChunk(data) {
@@ -2999,11 +3507,12 @@ function requestModel(mode, question, prepared, clientId) {
     fullOutput += chunk;
     streamBuffer += chunk.replace(/\r/g, "");
     let newline;
-    while ((newline = streamBuffer.indexOf("\n")) >= 0) {
+    while (!completed && (newline = streamBuffer.indexOf("\n")) >= 0) {
       const line = streamBuffer.slice(0, newline);
       streamBuffer = streamBuffer.slice(newline + 1);
       parseStreamLine(line);
     }
+    if (!completed && /^data:\s*\[DONE\]\s*$/.test(streamBuffer)) parseStreamLine(streamBuffer);
   }
 
   function finishError(message) {
@@ -3011,9 +3520,21 @@ function requestModel(mode, question, prepared, clientId) {
     completed = true;
     stopProcess();
     if (timeout) clearTimeout(timeout);
+    if (terminalTimer) clearTimeout(terminalTimer);
     flushDelta();
     cleanupRequestFile(requestFile);
     delete activeRequests[requestId];
+    if (fallback && !streamedText && !/text.only|does not support (?:image|vision) (?:input|modalit)|not a vision model/i.test(message) && /(?:unsupported|invalid|not supported|不支持).{0,40}(?:image|mime|media type|图片格式)|(?:image|mime|media type).{0,55}(?:unsupported|not supported|format|type.*invalid)/i.test(message)) {
+      const retry = extensionJob(clientId, () => post("request-cancelled",{id:clientId}));
+      fallback().then(next => {
+        if (!retry.cancelled) requestModel(mode,question,next,clientId);
+      }).catch(error => {
+        if (!retry.cancelled) post("request-error",{id:clientId,message:"图片转换失败："+error.message});
+      }).finally(()=>retry.done());
+      return;
+    }
+    if (/text.only|does not support (?:image|vision) (?:input|modalit)|not a vision model/i.test(message))
+      message += "。请在对话中切换视觉模型，可使用原问题的编辑按钮恢复附件。";
     pluginConsole.error("[字幕智能助手] " + requestId + " 失败：" + message);
     post("request-error", { id: clientId, message: "调用 " + prepared.provider + " 失败：" + message });
   }
@@ -3023,30 +3544,28 @@ function requestModel(mode, question, prepared, clientId) {
     completed = true;
     stopProcess();
     if (timeout) clearTimeout(timeout);
-    if (flushTimer) clearTimeout(flushTimer);
-    if(pendingDelta)post("stream-delta",{id:clientId,text:pendingDelta});
-    pendingDelta = "";
+    if (terminalTimer) clearTimeout(terminalTimer);
+    flushDelta();
     cleanupRequestFile(requestFile);
     delete activeRequests[requestId];
     pluginConsole.log("[字幕智能助手] " + requestId + " 已由用户取消");
     post("request-cancelled", { id: clientId });
   }
 
-  function finishSuccess(payload) {
+  function finishSuccess(text) {
     if (completed) return;
-    try {
-      const text = responseText(payload);
-      completed = true;
+    if (prepared.extensionSources && prepared.extensionSources.length) text += "\n\n来源\n\n" + prepared.extensionSources.map(x=>"- "+x).join("\n");
+    const points = timestampPoints(text);
+    completed = true;
     stopProcess();
-      if (timeout) clearTimeout(timeout);
-      flushDelta();
-      cleanupRequestFile(requestFile);
-      delete activeRequests[requestId];
-      pluginConsole.log("[字幕智能助手] " + requestId + " 完成");
-      post("stream-finish", { id: clientId, mode: mode, question: question, response: { answer: text, points: timestampPoints(text), model: prepared.model } });
-    } catch (error) {
-      finishError(error && error.message ? error.message : String(error));
-    }
+    if (timeout) clearTimeout(timeout);
+    if (terminalTimer) clearTimeout(terminalTimer);
+    flushDelta();
+    cleanupRequestFile(requestFile);
+    delete activeRequests[requestId];
+    pluginConsole.log("[字幕智能助手] " + requestId + " 完成");
+    post("stream-finish", { id: clientId, mode: mode, question: question,
+      response: { answer: text, points: points, model: prepared.model, reasoningMode: prepared.reasoningMode, reasoningReported } });
   }
 
   try {
@@ -3070,29 +3589,34 @@ function requestModel(mode, question, prepared, clientId) {
       pluginConsole.warn("[字幕智能助手] curl: " + String(data || "").slice(0, 300));
     }).then(function (result) {
       if (completed) return;
-      if (!fullOutput && result && result.stdout) consumeStreamChunk(result.stdout);
-      if (streamBuffer.trim()) parseStreamLine(streamBuffer);
+      if (result && typeof result.stdout === "string" && result.stdout.startsWith(fullOutput)) {
+        consumeStreamChunk(result.stdout.slice(fullOutput.length));
+      }
+      if (!completed && streamBuffer.trim()) parseStreamLine(streamBuffer);
+      if (completed) return;
       flushDelta();
       const stdout = fullOutput || String((result && result.stdout) || "");
       const stderr = String((result && result.stderr) || "").trim();
+      if (terminalTimer) { finishStream(); return; }
       if (!result || result.status !== 0) {
         finishError("网络请求未完成（curl 退出码 " + String(result && result.status) + "）" + (stderr ? "：" + stderr.slice(0, 400) : ""));
         return;
       }
-      if (streamedText) {
-        completed = true;
-    stopProcess();
-        if (timeout) clearTimeout(timeout);
-        cleanupRequestFile(requestFile);
-        delete activeRequests[requestId];
-        pluginConsole.log("[字幕智能助手] " + requestId + " 流式完成");
-        post("stream-finish", { id: clientId, mode: mode, question: question, response: { answer: streamedText, points: timestampPoints(streamedText), model: prepared.model } });
-        return;
-      }
+      if (receivedSSE) { finishStream(); return; }
       let payload;
       try { payload = JSON.parse(stdout); } catch (_) { finishError("接口没有返回可识别的流式数据或 JSON：" + stdout.slice(0, 300)); return; }
       if (payload && payload.error) { finishError(providerError(payload, "请检查模型名、额度和 API Key。")); return; }
-      finishSuccess(payload);
+      const root = payload && (payload.data || payload) || {};
+      observeReasoning(root, (root.choices || [])[0]?.message);
+      if (prepared.protocol === "anthropic") (root.content || []).forEach(anthropicBlock);
+      else if (prepared.protocol === "gemini") ((root.candidates || [])[0]?.content?.parts || []).forEach(geminiPart);
+      else {
+        const message = (root.choices || [])[0]?.message;
+        openAITools(message);
+        reasoning(openAIReasoning(message));
+      }
+      if (streamToolCall) { finishStream(); return; }
+      finishSuccess(responseText(payload));
     }).catch(function (error) { finishError(error && error.message ? error.message : String(error)); });
   } catch (error) {
     finishError(error && error.message ? error.message : String(error));
@@ -3231,6 +3755,16 @@ standaloneWindow.onMessage("save-answer", function (data) {
   saveAnswer(data || {});
 });
 
+standaloneWindow.onMessage("save-answer-preview", function (data) {
+  if (!data || !data.clientId) return;
+  try {
+    const mediaPath = localMediaPath();
+    post("save-answer-preview", {id: data.clientId, mediaPath, outputPath: defaultAnswerOutputPath(mediaPath, data.mode)});
+  } catch (error) {
+    post("save-error", {id: data.clientId, message: "无法确定保存位置：" + (error.message || error)});
+  }
+});
+
 standaloneWindow.onMessage("note-list", function () {
   sendNoteFiles();
 });
@@ -3319,6 +3853,10 @@ standaloneWindow.onMessage("chat-image-select", function (data) {
   selectChatImage(data || {});
 });
 
+standaloneWindow.onMessage("chat-image-import", function (data) {
+  importChatImage(data || {});
+});
+
 standaloneWindow.onMessage("chat-image-multi-capability", function (data) {
   const supported = supportsMultipleChatImages(data || {});
   post("chat-image-multi-capability", {
@@ -3349,14 +3887,19 @@ standaloneWindow.onMessage("request", function (data) {
   pluginConsole.log("[字幕智能助手] 收到 " + mode + " 请求");
   try {
     const prepared = prepareModelRequest(mode, question, data);
+    configureChatDiagnostics(prepared, data.display, data.provider, data.reasoningMode);
     const imageTokens = Array.isArray(data && data.imageTokens) ? data.imageTokens : (data && data.imageToken ? [data.imageToken] : []);
     const attachments = imageTokens.map(function (token) { return chatImageAttachments[String(token)] || null; }).filter(Boolean);
+    if (imageTokens.length !== attachments.length) throw new Error("附图已失效，请重新选择图片后发送。");
+    if (attachments.some(a=>a.source==="current" && a.sourcePath!==localMediaPath())) throw new Error("当前图片已切换，请重新附上原图。");
+    const fallback = !data.extensions && attachments.length ? () => compatibleRetry(prepared,attachments) : null;
     if (attachments.length) {
       completedChatImageAttachments[String(data.clientId || "")] = attachments;
       imageTokens.forEach(function (token) { delete chatImageAttachments[String(token)]; });
     }
     post("request-accepted", { id: data && data.clientId, mode: mode, model: prepared.model });
-    requestModel(mode, question, prepared, data && data.clientId);
+    if (mode === "question" && data.extensions) runExtendedChat(data, prepared, attachments);
+    else requestModel(mode, question, prepared, data && data.clientId, fallback);
   } catch (error) {
     post("request-error", { id: data && data.clientId, message: error && error.message ? error.message : String(error) });
   }
@@ -3913,4 +4456,188 @@ standaloneWindow.onMessage("chat-session-reset", function() {
   Object.keys(activeRequests).forEach(function(id){activeRequests[id].cancel();});
   Object.keys(chatImageAttachments).forEach(function(key){delete chatImageAttachments[key];});
   Object.keys(completedChatImageAttachments).forEach(function(key){delete completedChatImageAttachments[key];});
+});
+
+function mcpConfigPath(raw) {
+  if (raw.startsWith("~/")) {
+    const dataPath=utils.resolvePath("@data/");
+    const marker=dataPath.indexOf("/Library/");
+    if (marker<1) throw new Error("请填写配置文件的绝对路径。");
+    raw=dataPath.slice(0,marker)+raw.slice(1);
+  }
+  return raw;
+}
+
+function migrateRetiredMcpConfig(raw = String(pref("ext_mcp_config", "") || "").trim()) {
+  if (!/^(?:\/|~\/).*\/product-lookup-mcp\/mcp\.example\.json$/.test(raw)) return false;
+  try {
+    if (file.exists(mcpConfigPath(raw))) return false;
+    preferences.set("ext_mcp_config", "");
+    preferences.sync();
+    return true;
+  } catch (_) { return false; }
+}
+migrateRetiredMcpConfig();
+
+function extensionServers() {
+  let raw = mcpConfigPath(String(pref("ext_mcp_config", "{}") || "{}").trim());
+  if (raw.startsWith("/")) {
+    if (!file.exists(raw)) {
+      if (migrateRetiredMcpConfig(raw)) return {};
+      throw new Error("找不到 MCP 配置文件，请在插件设置中检查路径。");
+    }
+    raw=file.read(raw);
+  }
+  const parsed = JSON.parse(raw || "{}");
+  const servers = parsed && (parsed.mcpServers || parsed);
+  if (!servers || typeof servers !== "object" || Array.isArray(servers)) throw new Error("MCP 配置应为 JSON 对象或配置文件路径。");
+  return servers;
+}
+
+async function extensionTask(payload, job) {
+  const input = "@tmp/smart-caption-ext-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+  let timer;
+  let stage = "连接扩展服务";
+  let stderr = "";
+  let failureDetails = "";
+  function onStderr(chunk) {
+    stderr += String(chunk);
+    const lines = stderr.split("\n");
+    stderr = lines.pop();
+    const entries = [];
+    for (const line of lines) {
+      if (line.startsWith("DIAGNOSTIC ")) {
+        if (payload.op === "chat" && !job.cancelled) {
+          try { entries.push(JSON.parse(line.slice(11))); } catch (_) {}
+        }
+        continue;
+      }
+      if (!line.startsWith("STAGE ")) {
+        failureDetails = (failureDetails + line + "\n").slice(-500);
+        continue;
+      }
+      stage = line.slice(6);
+      if (payload.op === "chat" && !job.cancelled) post("stream-stage", {id: job.clientId, stage});
+    }
+    if (entries.length) post("stream-diagnostics", {id: job.clientId, entries});
+  }
+  try {
+    file.write(input, JSON.stringify(payload));
+    const seconds = payload.op === "chat" ? 120 : 25;
+    const result = await Promise.race([
+      subtitleJobExec(job, "/usr/bin/python3", [pluginSourcePath("chat-extensions.py"), utils.resolvePath(input), String(seconds)], undefined, undefined, onStderr),
+      new Promise((_, reject) => { timer = setTimeout(() => {
+        job.leases.forEach(cleanupRequestFile);
+        reject(new Error(stage + "超时（" + seconds + " 秒）。"));
+      }, seconds * 1000); })
+    ]);
+    if (!result || result.status !== 0) {
+      const details = String(result && result.stderr || failureDetails + stderr).split("\n")
+        .filter(line => !line.startsWith("STAGE ") && !line.startsWith("DIAGNOSTIC ") && !/^\s*\[\d+\][+-]?\s+(Exit\s+\d+|Done|Terminated|Killed)\b/.test(line))
+        .join("\n").trim();
+      throw new Error(details.slice(0, 500) || stage + "失败。");
+    }
+    return JSON.parse(result.stdout);
+  } finally { clearTimeout(timer);cleanupRequestFile(input); }
+}
+
+function extensionJob(id, onCancel) {
+  const key = "ext-" + (++requestSequence);
+  const job = {clientId:id, cancelled:false, leases:[]};
+  const timer = setInterval(function () {
+    if (!assistantVisible()) job.cancel();
+  }, 600);
+  job.done = function () { clearInterval(timer); delete activeRequests[key]; };
+  job.cancel = function () {
+    if (job.cancelled) return;
+    job.cancelled = true;
+    job.leases.forEach(cleanupRequestFile);
+    job.done();
+    if (onCancel) onCancel();
+  };
+  activeRequests[key] = job;
+  return job;
+}
+
+standaloneWindow.onMessage("extension-catalog", function (data) {
+  if (data && data.id) sendExtensionCatalog(data);
+});
+
+async function sendExtensionCatalog(data) {
+  const job = extensionJob("catalog-"+data.id);
+  try {
+    let result;
+    if (data.kind === "servers") result = Object.keys(extensionServers());
+    else if (data.kind === "tools") {
+      const servers=extensionServers();
+      if (!Object.prototype.hasOwnProperty.call(servers,data.server)) throw new Error("服务未配置。");
+      result=await extensionTask({op:"list",server:data.server,config:{servers:{[data.server]:servers[data.server]}}},job);
+    } else if (data.kind === "skills") result=await extensionTask({op:"skills",config:{roots:String(pref("ext_skill_roots",""))}},job);
+    else throw new Error("未知扩展");
+    if (!job.cancelled) post("extension-catalog-result",{id:data.id, result});
+  } catch (e) { if (!job.cancelled) post("extension-catalog-result",{id:data.id,error:String(e.message || e)}); }
+  finally { job.done(); }
+}
+
+function addExtensionContext(prepared, text) {
+  if (!text) return;
+  if (prepared.protocol === "anthropic") prepared.body.system += "\n\n" + text;
+  else if (prepared.protocol === "gemini") prepared.body.systemInstruction.parts.push({text});
+  else prepared.body.messages[0].content += "\n\n" + text;
+}
+
+async function runExtendedChat(data, prepared, attachments) {
+  const id=data.clientId, selected=data.extensions;
+  const job=extensionJob(id, () => post("request-cancelled",{id}));
+  try {
+    const config={roots:selected.skills.length ? String(pref("ext_skill_roots","")) : "", servers:{}};
+    const chosen=Object.keys(selected.mcp);
+    if (chosen.length) {
+      const available=extensionServers();
+      for (const key of chosen) {
+        if (!Object.prototype.hasOwnProperty.call(available,key)) throw new Error("所选 MCP 服务已移除。");
+        config.servers[key]=available[key];
+      }
+    }
+    if (selected.search === "external") {
+      config.searchKey=String(pref("ext_search_key",""));
+      config.searchURL=String(pref("ext_search_url",""));
+    }
+    const payload={op:"chat",selected,prepared,config,provider:data.provider};
+    if (chosen.some(key=>config.servers[key].imageArgument))
+      payload.images=attachments.map(a=>"data:"+a.mimeType+";base64,"+a.base64);
+    if (data.provider==="omlx" && /Huihui-Qwen3-VL-8B-(?:abliterated-6bit|Instruct-abliterated-q6-mlx)$/i.test(prepared.model)) {
+      delete prepared.body.temperature;
+      prepared.body.repetition_penalty=1.1;
+      prepared.body.max_tokens=2048;
+    }
+    post("stream-start",{id,mode:"question",model:prepared.model});
+    post("stream-stage",{id,stage:"正在使用对话扩展"});
+    const result=await extensionTask(payload,job);
+    if (job.cancelled) return;
+    if (result.answer !== undefined) {
+      let answer = String(result.answer);
+      if (data.provider==="omlx") answer=trimRepeatedAnswerTail(answer)||answer;
+      if (result.sources.length) answer+="\n\n来源\n\n"+result.sources.map(x=>"- "+x).join("\n");
+      post("stream-finish",{id,mode:"question",question:data.question,
+        response:{answer,points:timestampPoints(answer),model:prepared.model,reasoningMode:prepared.reasoningMode}});
+    } else {
+      addExtensionContext(prepared,result.context);
+      if (result.reference) {
+        if (prepared.protocol==="gemini") prepared.body.contents[0].parts.push({text:result.reference});
+        else {
+          const msg=prepared.body.messages[prepared.body.messages.length-1];
+          if (typeof msg.content==="string") msg.content+="\n\n"+result.reference;
+          else msg.content.push({type:"text",text:result.reference});
+        }
+      }
+      prepared.extensionSources=result.sources;
+      requestModel("question",data.question,prepared,id);
+    }
+  } catch (e) { if (!job.cancelled) post("request-error",{id,message:"对话扩展："+String(e.message||e)}); }
+  finally { job.done(); }
+}
+
+standaloneWindow.onMessage("chat-open-web-link", function (data) {
+  if (/^https?:\/\/[^\s]+$/i.test(String(data && data.url || ""))) utils.exec("/usr/bin/open",[data.url]);
 });
