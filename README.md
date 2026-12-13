@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)　|　[Download 2.0.0](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.0.0/Smart-Caption-for-IINA-2.0.0.iinaplgz) · [Releases](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases)
 
-Find a line in a video, replay the scene, and turn it into a note you can revisit. Smart Caption runs inside [IINA](https://iina.io/) 1.5.x on macOS. You can search text subtitles, loop clips and write notes without a model account.
+Smart Caption adds subtitle generation, translation and editing to [IINA](https://iina.io/) 1.5.x on macOS. Search transcripts, navigate chapters, export clips and ask AI questions about the video. You can also use Codex, Claude Code or OpenCode on your Mac to analyze selected scenes and generate summaries, lecture notes and illustrated Markdown notes with links back to the video.
 
 ## Install
 
@@ -14,17 +14,11 @@ You can also install from the repository URL `https://github.com/Ledyce-Lee/IINA
 
 ## First-time setup
 
-> If you get stuck, ask Codex or Claude Code for help. Share this README and the error message, with keys and private filenames removed. Try “Check whether my Mac can find VideoCaptioner, FFmpeg and ffprobe. Show me the paths to enter in Smart Caption.” You can do this before setting up an agent in the plugin.
+> Codex or Claude Code can help troubleshoot setup. Remove API keys before sharing error messages.
 
-Keep a local video open in IINA while configuring the plugin. Automatic detection needs a player window. Open **IINA → Settings → Plugins → Smart Caption for IINA → Preferences**. Configure only what you plan to use.
+Keep a local video open in IINA during setup so the plugin can detect installed tools. Open **IINA → Settings → Plugins → Smart Caption for IINA → Preferences**. Browsing and searching text subtitles locally, looping clips and taking notes require no API key.
 
-| What you have or want | Where to start |
-| --- | --- |
-| Text subtitles and local search, playback loops or notes | No service required. Open Caption with Control + Shift + A. |
-| No subtitles or only image-based subtitles | Set up [FFmpeg](#ffmpeg), then choose one [speech recognition method](#asr). |
-| Questions, summaries, chapters or illustrated notes | Choose one [language model provider](#llm) or [agent](#agents). |
-| Translate an existing track with DeepL | Set up [DeepL](#deepl) only. |
-| Extract audio, export clips or merge videos | Set up [FFmpeg and ffprobe](#ffmpeg). |
+[Speech recognition](#asr) · [Language models](#llm) · [Agents](#agents) · [DeepL](#deepl) · [FFmpeg](#ffmpeg) · [Chat extensions](#extensions)
 
 <a id="asr"></a>
 
@@ -134,21 +128,18 @@ ffprobe -version
 3. The plugin looks for `ffprobe` in the same directory. If missing, compare the two paths. For Homebrew, run `ls "$(brew --prefix ffmpeg)/bin/"` and point the plugin to the ffmpeg executable there if both tools are present.
 4. Select two subtitle lines on a local video, preview a clip and export it. Check the MP4 plays with sound and the SRT appears if separate subtitle export was enabled.
 
+<a id="extensions"></a>
+
 ### 6. Chat extensions
 
 Web search can use your configured OpenRouter account. For Tavily, sign in to the [dashboard](https://app.tavily.com/), create or copy a key under API Keys and paste it under **Chat extensions → Web search → Tavily API Key**. For MCP, enter server JSON or an absolute JSON file path. For Skills, list one directory per line. Choose extensions in Chat for the current conversation. All can stay off for basic subtitle questions.
 
 
-## Start with a scene
+## Playback and notes
 
-| Goal | Where to start |
-| --- | --- |
-| Find a quote | In **Caption**, press ⌘F. Try `"cash flow" AND depreciation` or combine alternatives with `OR`. Click a result to seek. |
-| Find an idea | Choose AI search and describe the topic. Local matches appear first. Reopen search after seeking to return to the same results. |
-| Review a lecture | Click the chapter icon at the bottom left of **Caption**, choose a model and chapter count, then confirm. Expand a chapter to replay individual lines. |
-| Study a passage | Select subtitle rows, including nonadjacent lines. Loop them, send them to **Chat**, or adjust the clip boundaries and export MP4 and SRT files. |
-| Check an explanation | Attach an image or clip in **Chat**. Follow timestamp links in the response to compare it with the original scene. |
-| Keep notes | Save answers and summaries as Markdown. In **Note**, edit the text, insert a screenshot at the playhead and follow time links back to the video. |
+In **Caption**, press ⌘F for local or AI search. AI search retains results after you seek. The chapter icon at the bottom left opens a navigable outline with expandable subtitle lines. Select lines to loop them, send them to Chat or export clips and subtitles.
+
+In **Chat**, attach images or video clips and follow timestamp links in responses. Save conversations and summaries as Markdown. In **Note**, edit documents and insert screenshots linked to the current playback time.
 
 ### Turn a video into illustrated notes
 

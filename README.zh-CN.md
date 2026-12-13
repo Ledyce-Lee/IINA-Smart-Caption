@@ -2,14 +2,7 @@
 
 [English](README.md) · **简体中文**　|　[下载 2.0.0](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.0.0/Smart-Caption-for-IINA-2.0.0.iinaplgz) · [更新记录](CHANGELOG.md)
 
-在 IINA 里用字幕定位画面，选取片段提问，把课程或剧情整理成能跳回原片的图文笔记。适用于 macOS 上的 IINA 1.5.x。
-
-| 想做什么 | 从哪里开始 |
-| --- | --- |
-| 找到一句原话 | 在 Caption 按 ⌘F 搜索字幕。只记得大意时可用 AI 检索。 |
-| 复习一节课 | 点击 Caption 左下角的目录图标生成章节，展开章节即可逐句回放。 |
-| 看懂一张图 | 在 Chat 引用视频片段或截图，向支持图像的模型提问。 |
-| 整理讲义或剧情 | 在 Gallery 打开拼图菜单，选择 Storyboard。完成后在 Note 阅读和编辑。 |
+Smart Caption 是为 macOS 播放器 IINA 1.5.x 开发的视频助手插件，可生成、翻译和优化字幕，支持字幕检索、章节导航和片段导出。你可以围绕字幕、画面和视频片段与 AI 对话，也可以调用本机的 Codex、Claude Code 或 OpenCode 分析视频内容，生成带时间链接的总结、课程讲义和图文笔记。
 
 ## 安装
 
@@ -22,17 +15,11 @@
 
 ## 首次配置
 
-> 配置遇到困难时，可以请 Codex 或 Claude Code 辅助。把这份 README 和报错信息发给它，例如「请按 Smart Caption 的说明，检查我的 Mac 能否找到 VideoCaptioner、FFmpeg 和 ffprobe，告诉我设置里分别填什么路径。」请先遮住密钥和私人文件名。使用这类帮助无需先配置插件里的 Agent。
+> 配置遇到困难时，可以请 Codex 或 Claude Code 协助排查，分享报错信息前请先隐藏 API 密钥。
 
-打开一个本地视频，保持播放窗口开启，再进入 **IINA → 设置 → 插件 → Smart Caption for IINA → Preferences**。第一项可切换简体中文和 English。按需配置即可，不必注册所有服务。
+打开一个本地视频，保持播放窗口开启，再进入 **IINA → 设置 → 插件 → Smart Caption for IINA → Preferences**。浏览字幕、本地搜索、循环播放和记录笔记都无需密钥。其余功能按需配置。
 
-| 想先做什么 | 需要配置 |
-| --- | --- |
-| 已有文字字幕，想查词、跳转、循环或记笔记 | 无需密钥。按 `Ctrl+Shift+A` 打开 Caption 即可。 |
-| 视频没有字幕，或只有无法读取的图片字幕 | 选一种 [ASR 识别方式](#asr)，先准备好 [FFmpeg](#ffmpeg)。 |
-| 根据字幕问答、总结、生成章节或讲义 | 选一个 [LLM 服务](#llm) 或一个已登录的 [Agent](#agents)。 |
-| 用 DeepL 翻译已有字幕 | 只需 [DeepL API 密钥](#deepl)。 |
-| 导出片段、抽取音频、合并视频 | 配置 [FFmpeg 和 ffprobe](#ffmpeg)。 |
+[ASR 配置](#asr) · [LLM 配置](#llm) · [Agent 配置](#agents) · [DeepL 配置](#deepl) · [FFmpeg 配置](#ffmpeg) · [对话扩展](#extensions)
 
 <a id="asr"></a>
 
@@ -150,6 +137,8 @@ ffprobe -version
 3. 保持 IINA 播放窗口开启，在偏好设置的 DeepL 下方找到「FFmpeg」，点「自动查找」。若没有找到，填写 `command -v ffmpeg` 返回的完整路径。Apple 芯片常见 `/opt/homebrew/bin/ffmpeg`，Intel 常见 `/usr/local/bin/ffmpeg`。请填到文件名，字段中不加引号或参数。
 4. 插件会在同一目录查找 `ffprobe`。若提示缺少它，请核对两条路径的目录是否一致。用 [Homebrew](https://formulae.brew.sh/formula/ffmpeg) 安装后，也可以运行 `ls "$(brew --prefix ffmpeg)/bin/"`，确认两个程序都在，再将该目录下的 ffmpeg 完整路径填入设置。
 5. 在一段带字幕的本地视频中选择两行，点「导出片段」检查预览。试导出一个短片，确认 MP4 能播放、声音正常，勾选独立字幕时还应得到对应的 SRT。
+
+<a id="extensions"></a>
 
 ### 6. 对话扩展 · 按需启用
 
