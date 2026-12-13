@@ -13,6 +13,24 @@
       </svg>
     </button>
     <div id="extensions-panel" class="image-picker-menu ext-panel" role="region" aria-label="对话扩展">
+      <section class="ext-group" id="agent-panel" hidden>
+        <h3>权限模式</h3>
+        <div class="ext-options" role="group" aria-label="权限模式">
+          <button type="button" data-access="isolated">隔离</button>
+          <button type="button" data-access="read">只读</button>
+          <button type="button" data-access="write">读写</button>
+        </div>
+        <div id="session-folders" hidden>
+          <div id="session-roots"></div>
+          <div class="session-row">
+            <input type="text" id="session-directory" placeholder="临时授权文件夹路径" aria-label="临时授权文件夹路径" spellcheck="false">
+            <button id="session-add" type="button" aria-label="添加临时授权文件夹" title="添加临时授权文件夹">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M8 3v10"/></svg>
+            </button>
+          </div>
+          <div id="session-error" role="status"></div>
+        </div>
+      </section>
       <section class="ext-group">
         <h3>联网搜索</h3>
         <div class="ext-options" role="group" aria-label="联网搜索">
@@ -79,6 +97,7 @@
   let capability = null;
   let capabilityKey = "";
   let capabilityRequest = null;
+  let capabilityTimer;
   let pendingSubtitle = null;
 
   function catalog(kind, server) {
@@ -142,7 +161,87 @@
   lazy(skills, skills.lastElementChild, () => catalog("skills"),
     (parent, item) => check(parent, item.name, "skill", item.id), "请先在插件设置中填写 Skill 目录。");
 
+  const useAgent = () => provider.value.startsWith("agent-");
+  const agentPanel = byId("agent-panel");
+  const normalGroups = Array.from(panel.querySelectorAll(".ext-group")).filter(
+    group => group !== agentPanel && !group.contains(subtitleFile));
+  const effort = byId("chat-effort");
+  const folderInput = byId("session-directory");
+  const folderError = byId("session-error");
+  let agents = [], accessKey = "", accessMode = "isolated", temporary = [];
+
+  function showFolders() {
+    const rows = byId("session-roots");
+    rows.replaceChildren();
+    for (const folder of temporary) {
+      const row = document.createElement("div");
+      row.className = "session-row";
+      const name = document.createElement("span");
+      name.title = name.textContent = folder;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.title = "移除临时授权";
+      remove.setAttribute("aria-label","移除临时授权 "+folder);
+      remove.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg>';
+      remove.onclick = () => {
+        temporary = temporary.filter(item => item !== folder);
+        showFolders();
+        render();
+      };
+      row.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4a1 1 0 0 1 1-1H6l1.5 1.8h6a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1Z"/></svg>';
+      row.append(name,remove);
+      rows.append(row);
+    }
+  }
+  function renderAccess() {
+    const workspace = agents.find(item => item.id === provider.value)?.workspace;
+    const key = JSON.stringify([provider.value, workspace]);
+    if (key !== accessKey) {
+      accessKey = key;
+      accessMode = workspace?.mode || "isolated";
+      temporary = [];
+      folderInput.value = folderError.textContent = "";
+      showFolders();
+    }
+    for (const option of agentPanel.querySelectorAll("[data-access]")) {
+      option.setAttribute("aria-pressed",String(option.dataset.access === accessMode));
+    }
+    byId("session-folders").hidden = accessMode !== "write";
+    return useAgent() && (temporary.length || accessMode !== (workspace?.mode || "isolated"));
+  }
+  for (const option of agentPanel.querySelectorAll("[data-access]")) {
+    option.onclick = () => {
+      accessMode = option.dataset.access;
+      if (accessMode !== "write") {
+        temporary = [];
+        folderInput.value = folderError.textContent = "";
+        showFolders();
+      }
+      render();
+      position();
+    };
+  }
+  byId("session-add").onclick = () => {
+    const path = folderInput.value.trim().replace(/\/+$/,"");
+    if (!(path.startsWith("/") || path.startsWith("~/")) || path.split("/").includes("..")) {
+      folderError.textContent = "请填写完整文件夹路径。";
+      return;
+    }
+    if (!temporary.includes(path)) temporary.push(path);
+    folderInput.value = folderError.textContent = "";
+    showFolders();
+    render();
+    position();
+  };
+  folderInput.onkeydown = e => {
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      byId("session-add").click();
+    }
+  };
+
   function selection() {
+    if (useAgent()) return undefined;
     const data = {mcp:Object.create(null), skills:[], search, query:query.value.trim()};
     for (const item of panel.querySelectorAll("input:checked")) {
       if (item.dataset.kind === "mcp") {
@@ -156,9 +255,12 @@
   }
 
   function render() {
+    agentPanel.hidden = !useAgent();
+    for (const group of normalGroups) group.hidden = useAgent();
+    const changedAccess = renderAccess();
     const native = panel.querySelector('[data-search="native"]');
     native.disabled = provider.value !== "openrouter";
-    if (native.disabled && search === "native") search = "";
+    if (!useAgent() && native.disabled && search === "native") search = "";
     query.hidden = search !== "external";
     for (const option of searchOptions) option.setAttribute("aria-pressed", String(option.dataset.search === search));
     const scoped=!!window.smartSegments?.getScope();
@@ -179,28 +281,92 @@
     }
     subtitleFile.hidden = scoped || subtitle.mode !== "preview";
     subtitleFile.title = subtitleFile.textContent = subtitle.name || "";
-    button.classList.toggle("active", Boolean(selection()) || subtitle.mode !== "follow" || display !== "none" || effectiveReasoning !== "auto");
+    button.classList.toggle("active", Boolean(selection()) || Boolean(changedAccess) || subtitle.mode !== "follow" || (!useAgent() && (display !== "none" || effectiveReasoning !== "auto")));
     window.__smartCaptionSubtitleReference = subtitle;
+  }
+
+  // Verified ACP options for cold starts. Live session options take precedence.
+  const openCodeLevels = new Map([
+    ["opencode/hy4-flash-free", ["none", "high"]],
+    ["opencode/deepseek-v4.1-flash-free", ["low", "high", "max"]],
+    ["siliconflow-cn/deepseek-ai/DeepSeek-V4.1-Flash", ["high", "max"]],
+    ["siliconflow-cn/zai-org/GLM-5.3-Flash", ["low", "high", "max"]],
+    ["openrouter/minimax/minimax-m4", ["low", "medium", "high", "xhigh", "max"]]
+  ]);
+  let initialEffort = "";
+  let effortChanged = false;
+
+  function setEffortLevels(levels, current) {
+    const selected = effort.value;
+    const known = levels.includes(current);
+    initialEffort = known ? current : "";
+    if (!known && provider.value === "agent-opencode") {
+      initialEffort = ["medium", "high", ...levels].find(level => levels.includes(level)) || "";
+    }
+    effort.replaceChildren();
+    for (const level of levels) effort.add(new Option(level === "none" ? "关闭" : level, level));
+    if (!initialEffort) {
+      const label = new Option(levels.length ? "推理" : "—", "");
+      label.hidden = true;
+      label.disabled = true;
+      effort.add(label);
+    }
+    effortChanged = effortChanged && levels.includes(selected);
+    effort.value = effortChanged ? selected : initialEffort;
+    effort.disabled = !levels.length || (levels.length === 1 && !!initialEffort);
+    effort.title = levels.length ? "推理等级" : "未提供可选推理等级";
+    if (!known && initialEffort) effort.title = "推理等级 · 插件预选 " + initialEffort;
   }
 
   function refreshReasoningCapability() {
     const name = model.value === "__custom__" ? customModel.value.trim() : model.value;
     const key = JSON.stringify([provider.value, name]);
     if (key !== capabilityKey) {
+      reasoningMode = "auto";
       capabilityKey = key;
       capability = null;
+      if (capabilityRequest) iina.postMessage("request-cancel",{clientId:capabilityRequest});
+      clearTimeout(capabilityTimer);
       capabilityRequest = null;
+      effortChanged = false;
+      let levels = [];
+      if (provider.value === "agent-opencode") levels = openCodeLevels.get(name) || [];
+      if (provider.value === "agent-codex" && name === "gpt-6.3-astra") {
+        levels = ["low", "medium", "high", "xhigh", "max", "ultra"];
+      }
+      setEffortLevels(levels, provider.value === "agent-codex" ? "high" : null);
     }
-    if (name && panel.classList.contains("show")) {
-      capabilityRequest = "reasoning-" + (++sequence);
-      iina.postMessage("chat-reasoning-capability", {id: capabilityRequest, provider: provider.value, model: name});
+    if (name && provider.value && !capabilityRequest) {
+      const requestId = "reasoning-" + (++sequence);
+      capabilityRequest = requestId;
+      if (useAgent() && !initialEffort) {
+        effort.title = "正在读取可选推理等级";
+        capabilityTimer = setTimeout(() => {
+          if (requestId === capabilityRequest) showCapabilityError("读取较慢，可重新读取");
+        }, 12000);
+      }
+      iina.postMessage("chat-reasoning-capability", {id: requestId, provider: provider.value, model: name});
     }
+    render();
+  }
+
+  function showCapabilityError(message) {
+    if (!initialEffort) {
+      effort.replaceChildren(new Option("—", ""), new Option("重新读取…", "retry"));
+      effort.disabled = false;
+    }
+    effort.title = message;
     render();
   }
 
   iina.onMessage("chat-reasoning-capability", data => {
     if (!data || data.id !== capabilityRequest) return;
+    clearTimeout(capabilityTimer);
+    if (data.error) return showCapabilityError(data.error);
     capability = {on: data.on === true, off: data.off === true};
+    const levels = data.levels || [];
+    if (provider.value === "agent-opencode") openCodeLevels.set(model.value, levels);
+    setEffortLevels(levels, data.current);
     render();
   });
 
@@ -242,7 +408,19 @@
     display = option.dataset.display;
     render();
   };
+  effort.onchange = () => {
+    if (effort.value === "retry") {
+      capabilityKey = "";
+      refreshReasoningCapability();
+      return;
+    }
+    effortChanged = true;
+    reasoningMode = "auto";
+    render();
+  };
   for (const option of reasoningOptions) option.onclick = () => {
+    effortChanged = false;
+    effort.value = initialEffort;
     reasoningMode = option.dataset.reasoningMode;
     render();
   };
@@ -265,6 +443,9 @@
   });
 
   function reset() {
+    accessKey = "";
+    effortChanged = false;
+    effort.value = initialEffort;
     epoch++;
     pendingSubtitle = null;
     for (const [id, item] of waiting) {
@@ -295,7 +476,7 @@
 
   button.onclick = () => setOpen(!panel.classList.contains("show"));
   document.addEventListener("click", event => {
-    if (!slot.contains(event.target)) setOpen(false);
+    if (!event.composedPath().includes(slot)) setOpen(false);
     const link = event.target.closest("#chat a[href]");
     if (link && /^https?:\/\//i.test(link.href)) {
       event.preventDefault();
@@ -321,7 +502,15 @@
     window.__smartCaptionFollowup = null;
   });
   window.chatExtensions = {render, selection, reset, media, refreshReasoningCapability,
-    display:() => display, reasoningMode:() => reasoningMode, valid:() => search !== "external" || Boolean(query.value.trim())};
+    setAgents(items){ agents = items; render(); },
+    effort() {
+      if (reasoningMode === "off" || effort.value === "retry") return "";
+      // Keep automatic API settings and Codex startup configuration untouched.
+      if (!effortChanged && provider.value !== "agent-opencode") return "";
+      return effort.value;
+    },
+    agentAccess:() => useAgent() ? {mode:accessMode, paths:temporary.slice()} : undefined,
+    display:() => useAgent() ? "none" : display, reasoningMode:() => useAgent() ? "auto" : reasoningMode, valid:() => useAgent() || search !== "external" || Boolean(query.value.trim())};
   if (window.smartMediaCaps) media(window.smartMediaCaps);
   render();
 })();

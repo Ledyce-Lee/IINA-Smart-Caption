@@ -1,0 +1,176 @@
+#gallery-message:not(:empty){font-size:12px;margin:8px 0;color:var(--muted)}
+#gallery:has(#film-panel:not([hidden])) :is(.gallery-display,#gallery-message,#gallery-content,#merge-panel),
+#film-panel[hidden],#gallery #film-panel [hidden],#film-status:empty{display:none!important}
+#gallery #gallery-film[aria-expanded=true]{
+  background:var(--selection)!important;color:var(--accent-ink)!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 40%,transparent)!important
+}
+/* 卡片、下拉框和操作按钮沿用 Chat 总结面板的样式。 */
+#gallery #film-panel{
+  --soft:var(--muted);
+  --tone:var(--accent-ink);
+  --edge:color-mix(in srgb,currentColor 10%,transparent);
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  flex:0 1 auto;
+  margin:12px auto 0;
+  width:min(100%,580px);
+  padding:0;
+  border:0;
+}
+#film-body{min-height:0;overflow-y:auto;padding:14px 14px 0}
+#film-panel svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;width:18px;height:18px;flex:none}
+#film-style{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:16px}
+#gallery #film-style button{
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:6px;
+  min-width:0;
+  height:38px;
+  padding:0 3px;
+  white-space:nowrap;
+  font-size:13px;
+  font-weight:600;
+}
+#gallery #film-style button[aria-pressed=true]{
+  color:var(--tone)!important;
+  background:var(--selection)!important;
+  border-color:transparent!important;
+}
+#film-form label,#film-options summary{font-size:13px;font-weight:650}
+#film-form label span{font-size:12px;font-weight:400;margin-left:6px;color:var(--soft)}
+#film-panel select{cursor:pointer;text-overflow:ellipsis}
+#film-panel textarea#film-focus{display:block;resize:none;width:100%;height:56px;padding:8px 10px;margin:6px 0 14px}
+#film-panel :is(#film-focus,#film-directory){
+  font-size:13px;min-width:0;-webkit-appearance:none;appearance:none;outline:none;line-height:1.45;
+  border:0!important;border-radius:8px;background:#8882!important;
+  box-shadow:inset 0 1px 2px #192b4010,inset 0 -1px 0 #192b4014,0 1px 0 #ffffff26!important;
+  transition:box-shadow .14s ease
+}
+#film-panel :is(#film-focus,#film-directory):focus{
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 65%,transparent),0 0 0 3px color-mix(in srgb,var(--accent) 13%,transparent)!important
+}
+#film-panel ::placeholder{color:color-mix(in srgb,currentColor 51%,transparent)!important;opacity:1}
+#film-models{display:grid;grid-template-columns:minmax(105px,min(39%,150px)) minmax(0,1fr);gap:8px;margin:6px 0 10px}
+#film-models select{width:100%}
+#film-panel .film-row,#film-options summary,#film-directory-row,#film-vision-row{display:flex;align-items:center;gap:8px}
+#film-panel .film-row{justify-content:space-between;min-height:42px;flex-wrap:nowrap}
+#film-panel .film-row select{width:116px}
+#film-directory-row{margin:5px 0}
+#film-directory{width:0;flex:1;height:32px;padding:0 9px}
+#gallery #film-pick{
+  display:grid;place-items:center;width:28px;height:28px;min-width:28px;padding:0;
+  background:color-mix(in srgb,var(--tone) 10%,transparent)!important;
+  border-radius:50%!important;border:0!important;box-shadow:none!important;color:var(--tone)!important
+}
+#gallery #film-pick:hover{background:color-mix(in srgb,var(--tone) 20%,transparent)!important}
+#gallery #film-pick svg{width:16px;height:16px;stroke-width:1.9}
+#film-help,#film-description,#film-elapsed{font-weight:400;font-size:12px;color:var(--soft);overflow-wrap:anywhere}
+#film-help{margin-bottom:9px}
+#film-panel #film-vision-row{font-weight:450;cursor:pointer;margin:10px 0 12px}
+#film-vision{margin:0;accent-color:var(--accent)}
+#film-options{margin-top:9px;border-top:1px solid var(--edge);padding:3px 0}
+#film-options summary{list-style:none;cursor:pointer;min-height:39px}
+#film-options summary::-webkit-details-marker{display:none}
+#film-options summary svg{margin-left:auto;width:14px;height:14px;color:var(--soft)}
+#film-options[open] summary svg{transform:rotate(90deg)}
+#film-options[open]{padding-bottom:8px}
+#film-footer{
+  flex:none;
+  justify-content:space-between;
+  padding:12px 14px 14px;
+  border-top:1px solid var(--edge);
+}
+#film-status{margin:5px 14px;color:var(--soft);font-size:12px;overflow-wrap:anywhere;max-height:66px;overflow:auto}
+#film-result{padding-bottom:14px}
+#film-stage{font-size:14px;font-weight:650;overflow-wrap:anywhere}
+#film-stop{margin-left:auto}
+#film-elapsed,#film-count{flex:none;font-variant-numeric:tabular-nums}
+#film-description{display:flex;justify-content:space-between;gap:10px;line-height:1.5;margin-top:8px}
+#film-detail{white-space:pre-line}
+#film-progress{
+  position:relative;
+  overflow:hidden;
+  margin-top:11px;
+  height:4px;
+  border-radius:4px;
+  background:color-mix(in srgb,var(--accent) 12%,var(--edge));
+}
+#film-progress::before{
+  content:"";
+  display:block;
+  width:var(--completed,0%);
+  height:100%;
+  border-radius:inherit;
+  background:var(--accent);
+}
+#film-progress[aria-valuenow]:not([aria-valuenow="0"])::before{transition:width .25s ease}
+#film-progress:not([aria-valuenow])::after,
+#film-progress[aria-valuenow="0"]::after{
+  content:"";
+  position:absolute;
+  left:0;
+  top:0;
+  height:100%;
+  width:36%;
+  background:linear-gradient(90deg,transparent,var(--accent) 45%,var(--accent) 60%,transparent);
+  animation:film-scan 1.65s ease-in-out infinite alternate;
+}
+@keyframes film-scan{to{transform:translateX(178%)}}
+@media(prefers-reduced-motion:reduce){
+  #film-panel #film-progress::after{animation:none}
+  #film-panel #film-progress::before{transition:none}
+}
+@media (prefers-color-scheme:dark){
+  #gallery #film-panel{--soft:#c8d5e1;--tone:#9bd0ff;color-scheme:dark}
+  #gallery #film-style button[aria-pressed=true]{background:#183e65!important}
+  #film-panel :is(#film-focus,#film-directory){
+    background:rgba(0,0,0,.21)!important;
+    box-shadow:inset 0 1px 2px #0002,0 1px 0 #ffffff15!important
+  }
+  #film-panel ::placeholder{color:#a6b4c2!important}
+  #gallery #gallery-film[aria-expanded=true]{background:#183e65!important;color:#9bd0ff!important}
+}
+
+#gallery-extension-slot{position:relative;flex:none}
+#gallery-extension-slot svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#gallery #gallery-extension{display:grid;place-items:center;width:33px;height:32px;min-width:0;padding:0}
+#gallery #gallery-extension[aria-expanded=true],#gallery:has(#film-panel:not([hidden]),#merge-panel.open) #gallery-extension{
+  background:var(--selection)!important;color:var(--accent-ink)!important;border-color:color-mix(in srgb,var(--accent) 40%,transparent)!important
+}
+#gallery-extensions[hidden]{display:none!important}
+#gallery-extensions{
+  display:grid;gap:5px;width:163px;padding:7px;position:absolute;top:calc(100% + 7px);z-index:1002;
+  background:var(--sc-chat-menu-glass);border:1px solid var(--sc-modal-line);border-radius:16px;
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
+  box-shadow:0 10px 30px #10274024,0 1px 5px #10274015,inset 0 0 0 1px #8595a61a
+}
+#gallery #gallery-extensions button{
+  display:flex;align-items:center;width:100%;min-width:0;height:34px;padding:0 11px;gap:10px;
+  font:550 13px system-ui!important;border:0!important;border-radius:10px;text-align:left;
+  background:var(--sc-chat-menu-item)!important;color:var(--sc-modal-fg)!important;box-shadow:var(--sc-chat-menu-item-shadow)!important
+}
+#gallery #gallery-extensions button:is(:hover,:focus-visible):enabled{
+  background:var(--sc-chat-menu-item-hover)!important;color:var(--accent-ink)!important
+}
+#gallery-extensions svg{color:var(--accent-ink)}
+#gallery #film-style button,#gallery #gallery-extensions button{transition:none!important}
+@media(max-width:449px){
+  #gallery .gallery-toolbar{gap:6px}
+  #gallery .gallery-actions,#gallery .gallery-display{gap:5px}
+  #gallery .gallery-display button{min-width:29px;width:29px;padding-inline:4px}
+  #gallery #gallery-sort{width:111px;font-size:12px}
+  #gallery .gallery-actions>button{padding-inline:8px}
+  #gallery #film-style button{height:54px;flex-direction:column;gap:4px}
+  #film-style{margin-bottom:12px;gap:7px}
+  #film-panel textarea#film-focus{height:50px;margin-bottom:10px;padding-block:5px}
+  #film-body{padding:12px 13px 0}
+  #film-footer{padding:10px 13px}
+}
+@media(prefers-color-scheme:dark){
+  #gallery #gallery-extension[aria-expanded=true],#gallery:has(#film-panel:not([hidden]),#merge-panel.open) #gallery-extension{
+    background:#183e65!important;color:#9bd0ff!important
+  }
+  #gallery-extensions svg{color:#9bd0ff}
+}

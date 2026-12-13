@@ -1,0 +1,20 @@
+/* Fit longer English labels without changing Chinese layout or saved sizes. */
+html:lang(en) .note-picker{min-width:0;flex:1 1 auto}
+html:lang(en) .note-new{width:76px}
+html:lang(en) #film-style button{font-size:13px}
+html:lang(en) #film-panel #film-style button{white-space:normal;line-height:1.15}
+html:lang(en) #film-panel textarea#film-focus{font-size:13px}
+html:lang(en) #chapter-panel .caption-actions{row-gap:8px}
+@media (max-width:550px) {
+  html:lang(en) #caption-utility-bar{row-gap:8px}
+  html:lang(en) #caption-utility-bar>button{font-size:12px!important;padding-inline:7px!important}
+  html:lang(en) #captions #caption-utility-bar>button{
+    flex:1 0 29%!important;
+  }
+  html:lang(en) #composer{min-height:158px!important}
+  html:lang(en) .note-toolbar{gap:5px}
+  html:lang(en) .note-toolbar button{padding-inline:8px!important}
+  html:lang(en) .asr-languages button.choice{font-size:12px!important;padding-inline:7px!important}
+  html:lang(en) #gallery #film-style button{flex-direction:column;gap:4px;height:58px}
+  html:lang(en) #gallery-sort{max-width:118px}
+}

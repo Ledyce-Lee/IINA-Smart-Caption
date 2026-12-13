@@ -85,7 +85,8 @@
   function frameCount(seconds) {
     return Math.max(2,Math.min(16,Math.round(Math.sqrt(seconds)*1.6)));
   }
-  function inputError(caps,video,count) {
+  function inputError(caps,video,count,audio) {
+    if(audio && !caps.audio)return "当前模型或 Agent 不支持音频，请切换服务或移除音频";
     if(video && !caps.video)return "当前模型不支持视频输入，请更换模型或点击视频切换为图片帧";
     if(count && !caps.image)return "当前模型不支持图片输入，请切换模型或删除图片";
     if(count>1 && !caps.multi)return "当前模型不支持多图输入，请更换模型或保留一张图片";

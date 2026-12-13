@@ -1,0 +1,46 @@
+#chapter-panel [hidden],#chapter-list[hidden],#chapter-tools[hidden],#film-panel [hidden]{display:none!important}
+#chapter-toggle[aria-pressed=true]{color:var(--selection-text)!important;background:var(--selection)!important}
+/* Use the same select styling as the Chat composer. Only the layout differs. */
+#chapter-panel{padding-bottom:12px}
+#chapter-panel .chapter-models{
+  display:grid;
+  grid-template-columns:min(40%,132px) minmax(0,1fr);
+  gap:8px;
+}
+#chapter-panel .chapter-models select{width:100%;text-overflow:ellipsis}
+#chapter-panel .chapter-options{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  margin-top:10px;
+}
+#chapter-panel .chapter-options label{font-size:13px;font-weight:600}
+#chapter-density{width:112px}
+#chapter-progress:empty{display:none}
+#chapter-tools{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600}
+#chapter-tools{justify-content:space-between;margin:10px 6px 0;color:var(--muted)}
+#chapter-tools button{font-size:12px;padding:4px 9px}
+#chapter-list{flex:1 1 auto;overflow-y:auto;min-height:0;padding:4px 4px 10px}
+#chapter-list details{padding:3px 0;border-bottom:1px solid var(--line)}
+#chapter-list details:last-child{border:0}
+#chapter-list summary{display:flex;list-style:none;align-items:stretch;cursor:pointer;border-radius:12px}
+#chapter-list summary::-webkit-details-marker{display:none}
+#chapter-list .chapter-expand{display:grid;place-items:center;flex:none;width:30px;font-size:22px;color:var(--muted)}
+#chapter-list details[open] .chapter-expand{transform:rotate(90deg)}
+#chapter-list button{
+  display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:5px 12px;
+  text-align:left;white-space:normal;overflow-wrap:anywhere;flex:1;min-width:0;max-width:100%;height:auto!important;
+  border:none!important;box-shadow:none!important;background:transparent!important;color:var(--fg)!important;
+  font-size:14px;font-weight:400;line-height:1.55;padding:12px 10px 12px 0
+}
+#chapter-list strong{font-size:clamp(16px,calc(var(--caption-font-size) * .83),25px);line-height:1.35}
+#chapter-list button span{grid-column:1/-1;color:var(--muted)}
+#chapter-list time{font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted);font-weight:600}
+#chapter-list .chapter-cue{width:100%;padding:7px 10px 7px 30px}
+#chapter-list summary:hover,#chapter-list .chapter-cue:hover{background:var(--panel)!important}
+#chapter-list details[aria-current] summary{background:color-mix(in srgb,var(--accent) 10%,transparent)!important}
+#chapter-list details[aria-current] strong,#chapter-list details[aria-current] summary time{color:var(--accent-ink,var(--accent))!important}
+#caption-workbench:has(.caption-panel.open) ~ .caption-navigation #chapter-toggle:not([aria-pressed=true]){opacity:.4}
+@media (prefers-color-scheme:dark){
+  #chapter-list details[aria-current] strong,#chapter-list details[aria-current] summary time{color:#9bd0ff!important}
+}

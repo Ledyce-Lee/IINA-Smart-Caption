@@ -12,12 +12,13 @@ function create(host) {
     }
     const videos=streams.filter(v=>v.codec_type==="video" && !v.disposition?.attached_pic);
     const video=videos.find(v=>v.index===selected("video")) || videos[0];
-    if (!video) throw Error("当前文件没有可用的视频轨。");
+    if (!video && !job.audioOnly) throw Error("当前文件没有可用的视频轨。");
     const audio=streams.filter(a=>a.codec_type==="audio").map(a=>({
       index:a.index, title:[a.tags?.language,a.tags?.title,a.codec_name].filter(Boolean).join(" · ")
     }));
     const current=audio.find(a=>a.index===selected("audio"));
-    return {video:video.index,audio,selected:current?current.index:audio.length===1?audio[0].index:-1,
+    if(job.audioOnly && !audio.length)throw Error("当前文件没有可用音轨。");
+    return {video:video?.index,audio,selected:current?current.index:audio.length===1?audio[0].index:-1,
       duration:Number(format.duration)||(job.source?0:probeTime("duration"))};
   }
 
@@ -101,8 +102,8 @@ function create(host) {
     if(length>120.001)throw Error("单次视频引用最多120秒，请缩短片段。");
     const info=await probe(job);
     if(scope.end>info.duration+.01)throw Error("所选时间超出了视频时长。");
-    const audio=info.audio.find(a=>a.index===info.selected)||info.audio[0];
-    const path=await encode(job,spans,info.video,audio,true);
+    // Chat never sends the soundtrack implicitly. Audio has its own reference.
+    const path=await encode(job,spans,info.video,null,true);
     const strip=await sample(job,scope,path,4,true);
     const r=await host.run("/usr/bin/base64",["-i",path]);
     check(job);
@@ -111,52 +112,102 @@ function create(host) {
     if(base64.length>16*1024*1024)throw Error("视频超过12 MB，请缩短片段。");
     return {base64,strip,length};
   }
-  async function exportClip(job,scope,data) {
-    const {duration,video,audio}=await probe(job);
-    const start=Number(data.start), end=Number(data.end);
-    if (!(start>=0 && end>start && end<=duration+0.001)) throw Error("请检查片段起止时间。");
-    const stream=audio.find(a=>a.index===data.audio);
-    if (!stream && data.audio!==-1) throw Error("请选择有效的音轨。");
-    const spans=scope.ranges?.length>1?scope.ranges:[{start,end}];
-    const files=[".mp4"];
-    if (data.subtitle) {
-      let offset=0;
-      const cues=[];
-      for(const r of spans){
-        for(const c of slices(scope,r.start,r.end))cues.push({...c,start:c.start+offset,end:c.end+offset});
-        offset+=r.end-r.start;
-      }
-      if (!cues.length) throw Error("该区间没有字幕，请调整时间或关闭字幕导出。");
-      file.write(join(job.temp,"clip.srt"),srt(cues));
-      files.push(".srt");
+  // Seek directly to each thumbnail. A full-length movie must not be decoded end to end.
+  async function timeline(job,scope) {
+    const info=await probe(job);
+    const end=Math.min(info.duration,scope.end),span=end-scope.start;
+    if(!(span>0))throw Error("时间范围超出媒体长度。");
+    if(info.video==null){
+      const path=join(job.temp,"wave.png");
+      await exec(job,"ffmpeg",["-nostdin","-v","error","-ss",String(scope.start),"-t",String(span),"-i",job.path,
+        "-filter_complex","[0:a:0]aresample=1000,showwavespic=s=960x100:colors=0x92c8ff:split_channels=0","-frames:v","1",path]);
+      return ["data:image/png;base64,"+readFrame({path,time:scope.start},scope,job.path).base64];
     }
-    const part=await encode(job,spans,video,stream,false);
+    const frames=[];
+    for(let i=0;i<12;i++){
+      check(job);
+      const time=scope.start+span*(i+.5)/12;
+      const path=join(job.temp,"tile-"+i+".jpg");
+      await exec(job,"ffmpeg",["-nostdin","-v","error","-ss",String(time),"-i",job.path,
+        "-map","0:"+info.video,"-an","-sn","-vf","scale=104:116:force_original_aspect_ratio=increase,crop=104:116",
+        "-frames:v","1","-q:v","6",path]);
+      if(file.exists(path))frames.push("data:image/jpeg;base64,"+readFrame({path,time},scope,job.path).base64);
+      else if(frames.length)frames.push(frames[frames.length-1]);
+    }
+    if(!frames.length)throw Error("无法生成缩略图，仍可直接输入时间。");
+    return frames;
+  }
+
+  async function audioReference(job,scope){
+    const length=scope.end-scope.start;
+    if(!(length>0 && length<=120.001))throw Error("单次音频引用最多120秒。");
+    const info=await probe(job);
+    const stream=info.audio.find(a=>a.index===info.selected)||info.audio[0];
+    if(!stream)throw Error("当前文件没有可用音轨。");
+    if(scope.end>info.duration+.01)throw Error("音频范围超出了媒体时长。");
+    const path=join(job.temp,"audio.wav");
+    await exec(job,"ffmpeg",["-nostdin","-v","error","-ss",String(scope.start),"-i",job.path,
+      "-t",String(length),"-map","0:"+stream.index,"-vn","-sn","-ac","1","-ar","16000",
+      "-map_metadata","-1","-c:a","pcm_s16le",path]);
+    const r=await host.run("/usr/bin/base64",["-i",path]);
     check(job);
-    const result=await exec(job,"ffprobe",["-v","error","-show_entries","format=duration","-of","json",part]);
-    if (!(Number(JSON.parse(result.stdout).format.duration)>0)) throw Error("导出文件无有效时长。");
-    check(job);
-    const stem=base(job.path)+".clip-"+Math.round(start*1000)+"-"+Math.round(end*1000);
-    let dest=stem, seq=0;
-    while ([".mp4",".srt"].some(ext=>file.exists(dest+ext))) dest=stem+"-"+(++seq);
+    const base64=String(r.stdout||"").replace(/\s/g,"");
+    if(r.status!==0 || base64.length<128)throw Error("未读到音频，请调整起止时间。");
+    return {base64,length};
+  }
+
+  async function exportClip(job,scope,data) {
+    const info=await probe(job);
+    const start=Number(data.start),end=Number(data.end);
+    const spans=scope.ranges?.length>1?scope.ranges:[{start,end}];
+    if(spans.some(r=>!(r.start>=0 && r.end>r.start && r.end<=info.duration+.001)))throw Error("请检查片段起止时间。");
+    const stream=data.audio===undefined
+      ? info.audio.find(a=>a.index===info.selected)||info.audio[0]
+      : info.audio.find(a=>a.index===data.audio);
+    if(data.audio!==undefined && data.audio!==-1 && !stream)throw Error("请选择有效的音轨。");
     const published=[];
     try {
-      for (const ext of files) {
+      const groups=data.stitch===false?spans.map(r=>[r]):[spans];
+      for(const group of groups){
         check(job);
-        const from=join(job.temp,"clip"+ext), to=dest+ext;
-        const r=await host.run("/bin/mv",["-n",from,to]);
-        if (r.status!==0 || file.exists(from) || !file.exists(to)) throw Error("发布失败，目标文件可能已存在。");
-        published.push(to);
+        const files=[".mp4"];
+        if(data.subtitle){
+          let offset=0;
+          const cues=[];
+          for(const r of group){
+            for(const c of slices(scope,r.start,r.end))cues.push({...c,start:c.start+offset,end:c.end+offset});
+            offset+=r.end-r.start;
+          }
+          if(!cues.length)throw Error("所选区间没有字幕，请调整时间或关闭字幕导出。");
+          file.write(join(job.temp,"clip.srt"),srt(cues));
+          files.push(".srt");
+        }
+        const part=await encode(job,group,info.video,stream,false);
         check(job);
+        const result=await exec(job,"ffprobe",["-v","error","-show_entries","format=duration","-of","json",part]);
+        if(!(Number(JSON.parse(result.stdout).format.duration)>0))throw Error("导出文件无有效时长。");
+        const stem=base(job.path)+".clip-"+Math.round(group[0].start*1000)+"-"+Math.round(group[group.length-1].end*1000);
+        let dest=stem, seq=0;
+        while([".mp4",".srt"].some(ext=>file.exists(dest+ext)))dest=stem+"-"+(++seq);
+        for(const ext of files){
+          check(job);
+          const from=join(job.temp,"clip"+ext), to=dest+ext;
+          const r=await host.run("/bin/mv",["-n",from,to]);
+          if(r.status!==0 || file.exists(from) || !file.exists(to))throw Error("发布失败，目标文件可能已存在。");
+          published.push(to);
+          check(job);
+        }
       }
       return published;
-    } catch(error) {
-      for(const path of published) await remove(path);
+    }catch(error){
+      for(const path of published)await remove(path);
       throw error;
     }
   }
 
   async function run(job,scope,data) {
     job.path=job.source||host.media();
+    job.audioOnly=data.kind==="audio" || data.action==="audio";
     if(data.action==="probe") return probe(job);
     const root=data.action==="export"?directory(job.path):host.tmp();
     const r=await host.run("/usr/bin/mktemp",["-d",join(root,".smart-caption-clip-XXXXXXXX")]);
@@ -164,6 +215,8 @@ function create(host) {
     job.temp=r.stdout.trimEnd();
     try {
       check(job);
+      if(data.action==="timeline")return await timeline(job,scope);
+      if(data.action==="audio")return await audioReference(job,scope);
       if(data.action==="video")return await videoReference(job,scope);
       if(data.action==="convert"){
         const clip=join(job.temp,"clip.mp4");

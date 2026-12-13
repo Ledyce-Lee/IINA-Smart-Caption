@@ -8,6 +8,6 @@ __pycache__/
 *.pyc
 *.zip
 *.iinaplgz
-!/dist/*.iinaplgz
 /work/
 /outputs/
+/output/
