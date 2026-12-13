@@ -27,6 +27,7 @@
         <div class="ext-options" role="group" aria-label="引用字幕">
           <button type="button" data-subtitle-reference="none">不引用</button>
           <button type="button" data-subtitle-reference="follow">跟随视频</button>
+          <button type="button" data-subtitle-reference="selected" hidden>已选片段</button>
           <button type="button" data-subtitle-reference="preview">浏览…</button>
         </div>
         <p class="ext-subtitle-file" hidden></p>
@@ -160,7 +161,12 @@
     if (native.disabled && search === "native") search = "";
     query.hidden = search !== "external";
     for (const option of searchOptions) option.setAttribute("aria-pressed", String(option.dataset.search === search));
-    for (const option of subtitleOptions) option.setAttribute("aria-pressed", String(option.dataset.subtitleReference === subtitle.mode));
+    const scoped=!!window.smartSegments?.getScope();
+    for(const option of subtitleOptions){
+      const selected=option.dataset.subtitleReference==="selected";
+      if(selected)option.hidden=!scoped;
+      option.setAttribute("aria-pressed",String(scoped?selected:option.dataset.subtitleReference===subtitle.mode));
+    }
     for (const option of displayOptions) option.setAttribute("aria-pressed", String(option.dataset.display === display));
     const effectiveReasoning = capability && capability[reasoningMode] ? reasoningMode : "auto";
     for (const option of reasoningOptions) {
@@ -171,7 +177,7 @@
         : "正在确认当前模型支持的推理选项。") : "";
       option.setAttribute("aria-pressed", String(mode === effectiveReasoning));
     }
-    subtitleFile.hidden = subtitle.mode !== "preview";
+    subtitleFile.hidden = scoped || subtitle.mode !== "preview";
     subtitleFile.title = subtitleFile.textContent = subtitle.name || "";
     button.classList.toggle("active", Boolean(selection()) || subtitle.mode !== "follow" || display !== "none" || effectiveReasoning !== "auto");
     window.__smartCaptionSubtitleReference = subtitle;
@@ -227,6 +233,8 @@
       iina.postMessage("chat-subtitle-reference-select", {mode, id:pendingSubtitle});
       return;
     }
+    if(mode==="selected")return;
+    window.smartSegments?.removeSubtitle();
     subtitle = {mode};
     render();
   };
@@ -241,6 +249,7 @@
   iina.onMessage("chat-subtitle-reference-selected", data => {
     if (!data || data.id !== pendingSubtitle || !data.path) return;
     pendingSubtitle = null;
+    window.smartSegments?.removeSubtitle();
     subtitle = {mode:"preview", path:data.path, name:data.name};
     setOpen(true);
     panel.querySelector('[data-subtitle-reference="preview"]').focus();
@@ -311,7 +320,7 @@
     if (window.smartCaptionAnswerSave) window.smartCaptionAnswerSave.reset();
     window.__smartCaptionFollowup = null;
   });
-  window.chatExtensions = {selection, reset, media, refreshReasoningCapability,
+  window.chatExtensions = {render, selection, reset, media, refreshReasoningCapability,
     display:() => display, reasoningMode:() => reasoningMode, valid:() => search !== "external" || Boolean(query.value.trim())};
   if (window.smartMediaCaps) media(window.smartMediaCaps);
   render();

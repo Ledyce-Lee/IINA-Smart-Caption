@@ -5,7 +5,7 @@
     "file-system",
     "show-osd"
   ],
-  "version": "1.8.7.5",
+  "version": "1.9.1.0",
   "preferenceDefaults": {
     "max_context_chars": 60000,
     "chat_presets": "[]",
@@ -114,7 +114,7 @@
   "author": {
     "name": "Smart Caption Contributors"
   },
-  "description": "Chat with subtitles, manage subtitle generation and translation in Caption, browse captures in Gallery, generate structured Film notes, and reliably generate LLM-translated subtitles.",
+  "description": "Search subtitles, loop or export clips, ask about selected scenes with videos or images, and organize notes and captures.",
   "name": "Smart Caption for IINA",
   "entry": "main.js",
   "allowedDomains": [
@@ -123,9 +123,9 @@
   "localized": {
     "zh-Hans": {
       "name": "Smart Caption for IINA",
-      "description": "字幕问答、生成与翻译、截图浏览和笔记整理。针对IINA 1.5.0优化兼容性与长字幕性能。"
+      "description": "智能搜索字幕、复读和导出片段、结合视频、图片与多选字幕问答，支持字幕生成、翻译和图文笔记。"
     }
   },
   "ghRepo": "Ledyce-Lee/IINA-Smart-Caption",
-  "ghVersion": 7
+  "ghVersion": 10
 }

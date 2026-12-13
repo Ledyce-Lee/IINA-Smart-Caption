@@ -24,7 +24,15 @@
   let pendingImport = null;
 
   const attachments = window.smartCaptionChatAttachments = {
-    items: items,
+    items: items, render,
+    appendBatch(batch){batch.forEach(item=>appendImage(item,true));render();bar.scrollLeft=bar.scrollWidth;},
+    removeSegment(){
+      for(const item of items.slice()) if(item.segment){
+        items.splice(items.indexOf(item),1);
+        iina.postMessage("chat-image-clear",{token:item.token});
+      }
+      render();
+    },
     clear: function () {
       epoch++;
       if (pendingImport) pendingImport.finish({});
@@ -39,8 +47,9 @@
   };
 
   function render() {
-    composer.classList.toggle("has-image", items.length > 0);
-    button.classList.toggle("active", items.length > 0);
+    const refs=window.smartSegments?.cards()||[];
+    composer.classList.toggle("has-image", items.length + refs.length > 0);
+    button.classList.toggle("active", items.length + refs.length > 0);
     for (const option of sourceOptions) {
       const attached = items.some(item => item.source === option.dataset.imageSource);
       option.dataset.attached = String(attached);
@@ -76,15 +85,24 @@
       };
 
       card.append(image, order, remove);
+      if(item.segment){
+        const stamp=document.createElement("span");
+        stamp.className="sc-frame-label";
+        stamp.textContent=item.name.replace(/\.\d+$/,"");
+        card.title=item.name+" · 点击预览";
+        image.alt=item.name;
+        card.appendChild(stamp);
+      }
       return card;
     });
-    bar.replaceChildren(...cards);
+    bar.replaceChildren(...refs,...cards);
   }
 
-  function appendImage(data) {
+  function appendImage(data,batch) {
     if (!data || !data.token || !data.preview || items.some(item => item.token === data.token)) return;
-    items.push({ token: data.token, name: data.name || "附图", preview: data.preview,
+    items.push({ segment:data.segment,token: data.token, name: data.name || "附图", preview: data.preview,
       source: data.source === "current" ? "frame" : data.source });
+    if(batch===true)return;
     render();
     bar.scrollLeft = bar.scrollWidth;
   }
