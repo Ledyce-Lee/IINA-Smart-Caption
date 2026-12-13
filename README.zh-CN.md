@@ -14,29 +14,102 @@
 ## 安装
 
 1. 下载 [2.0.0 安装包](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.0.0/Smart-Caption-for-IINA-2.0.0.iinaplgz)，用 IINA 打开 `.iinaplgz`。升级时选择替换已有版本，安装后重启 IINA。可用随附的 [SHA-256 文件](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.0.0/Smart-Caption-for-IINA-2.0.0.sha256)校验下载。
-2. 进入 IINA 的「设置 → 插件 → Smart Caption for IINA → Preferences」，进入「Agent 配置」，或为常规服务填写 API Key 和模型。接口地址留空时使用服务商默认值，也可以填入兼容接口。
-3. 打开视频，在「插件」菜单选择「打开 Smart Caption for IINA」，或按 `Ctrl+Shift+A`。如果没有可用字幕，可点击「识别」并选择已配置的识别方式。识别完成后会在视频同目录生成 `视频名.smart-caption.srt` 并自动载入。
+2. 打开一个本地视频，按 `Ctrl+Shift+A`，或从「插件」菜单选择「打开 Smart Caption for IINA」。
 
 设置首项「语言」支持简体中文和 English。默认简体中文，覆盖升级沿用同一插件的偏好设置。切换语言不改写已有字幕、笔记和章节。英文界面下，新生成的章节、总结和 Storyboard 默认使用英文。IINA 插件菜单项在下次载入插件时更新。
 
 也可以在 IINA 的插件设置中输入 [GitHub 仓库地址](https://github.com/Ledyce-Lee/IINA-Smart-Caption)进行安装。如需安装指定版本，请从 [Releases](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases) 选择对应的安装包。
 
-使用 CLI 提问时，插件无需另填相应模型的 API Key。对话扩展使用 macOS 的 `/usr/bin/python3`，Storyboard 截图去重需要 Swift 工具链，媒体合并需要 FFmpeg 和 ffprobe。语音识别按所选方式配置 VideoCaptioner、Apple SpeechAnalyzer 或 ASR 接口。
+## 首次配置
 
-## 快速上手
+> 配置遇到困难时，可以请 Codex 或 Claude Code 辅助。把这份 README 和报错信息发给它，例如「请按 Smart Caption 的说明，检查我的 Mac 能否找到 VideoCaptioner、FFmpeg 和 ffprobe，告诉我设置里分别填什么路径。」请先遮住密钥和私人文件名。使用这类帮助无需先配置插件里的 Agent。
 
-### 选择可用服务
+打开一个本地视频，保持播放窗口开启，再进入 **IINA → 设置 → 插件 → Smart Caption for IINA → Preferences**。第一项可切换简体中文和 English。按需配置即可，不必注册所有服务。
 
-在「LLM 配置」里选择服务商并填写 Key 和模型。有 Key 的服务商默认启用，无 Key 的默认关闭。使用本地免 Key 接口时，手动勾选「在 Chat 中启用」。取消勾选后，该服务商会从 Chat、翻译、总结、优化、检索、章节、文稿和 Storyboard 的模型菜单中隐藏，原有配置仍保留。手动选择会覆盖默认状态。
+| 想先做什么 | 需要配置 |
+| --- | --- |
+| 已有文字字幕，想查词、跳转、循环或记笔记 | 无需密钥。按 `Ctrl+Shift+A` 打开 Caption 即可。 |
+| 视频没有字幕，或只有无法读取的图片字幕 | 选一种 [ASR 识别方式](#asr)，先准备好 [FFmpeg](#ffmpeg)。 |
+| 根据字幕问答、总结、生成章节或讲义 | 选一个 [LLM 服务](#llm) 或一个已登录的 [Agent](#agents)。 |
+| 用 DeepL 翻译已有字幕 | 只需 [DeepL API 密钥](#deepl)。 |
+| 导出片段、抽取音频、合并视频 | 配置 [FFmpeg 和 ffprobe](#ffmpeg)。 |
 
-「ASR 配置」与聊天模型分开保存。OpenRouter、SiliconFlow、OpenAI 和自定义接口的模型可以逐行添加、排序和删除。火山引擎与 Groq 内置可选模型，填写对应密钥后，在 Caption 的「识别」或 Merge 的「ASR Model」中选择。两者均通过 FFmpeg 分段提取音频并发送给所选服务，不发送视频画面。首次使用前请确认音频可以上传，并了解服务商的收费方式。
+<a id="asr"></a>
 
-- [火山引擎豆包语音](https://docs.volcengine.com/docs/doubao-voice/recording-file-recognition-lite-http?lang=zh)需开通录音文件识别极速版 `volc.bigasr.auc_turbo`，填写新版豆包语音 API Key。旧版 App ID 和 Access Token 不适用。
-- [Groq](https://console.groq.com/docs/speech-to-text)填写 Groq API Key 后可选 `whisper-large-v3-turbo` 或 `whisper-large-v3`。
+### 1. ASR 配置 · 从声音生成字幕
 
-片段处理需要 FFmpeg 和同目录的 ffprobe。在 DeepL 下方的「FFmpeg」中点「自动查找」，或手动填写可执行文件的绝对路径。自动查找时请保持一个 IINA 播放窗口打开。
+下面三种方式任选一种。先用十几秒的本地视频试跑。云端识别会上传音频，按服务商规则计费。**ASR 和 LLM 的密钥、模型分别保存**，即使使用同一家服务商，也要分别填写。
 
-### 用 Agent 提问
+#### 方式 A · VideoCaptioner
+
+1. 按[第 5 节](#ffmpeg)安装 FFmpeg。插件调用 [VideoCaptioner 命令行程序](https://github.com/WEIFENG2333/VideoCaptioner/blob/master/docs/cli.md)。如果已经安装，先运行下方第二组命令，能看到帮助就不用重装。
+2. 在 macOS「终端」逐行运行。这里用 [uv](https://docs.astral.sh/uv/guides/tools/) 单独管理 [VideoCaptioner](https://pypi.org/project/videocaptioner/) 的 Python 环境。已安装 uv 可跳过第一行。
+
+```sh
+brew install uv
+uv tool install --python 3.12 videocaptioner
+uv tool update-shell
+```
+
+3. 重新打开终端，检查安装路径和当前版本的引擎列表。
+
+```sh
+command -v videocaptioner
+videocaptioner transcribe --help
+```
+
+4. 在「ASR 配置 → VideoCaptioner」点「自动识别」。如果没有填入路径，把第一条命令输出的完整路径粘贴到「本地路径」，末尾应为 `videocaptioner`。若第一条没有输出，用 `uv tool dir --bin` 查看安装目录，在其后加上 `/videocaptioner`。
+5. 只勾选帮助中 `--asr` 列出的引擎。中英文可先试必剪（`bijian`）或剪映（`jianying`），这两种会联网。Whisper API 的密钥需在 VideoCaptioner 中另行配置。若列表没有 `faster-whisper`，请勿勾选 Faster Whisper。
+6. 回到「Caption → 识别 → VideoCaptioner」，选择已勾选的引擎和语言，开始识别。插件会尝试把 `视频名.smart-caption.srt` 写到视频旁并自动加载。若写入失败，先确认视频所在文件夹允许写入。
+
+#### 方式 B · Apple 本地识别
+
+需要 macOS 26、支持 SpeechAnalyzer 的 Xcode 命令行工具和 FFmpeg。未安装命令行工具时，在终端运行 `xcode-select --install` 并完成系统提示。在「Apple SpeechAnalyzer」保留自定义路径为空，选择默认语言，点「检查本地环境」。在「Caption → 识别 → Apple」指定视频语言。首次使用可能需要下载语言资源，Apple 方式不自动判断语言。
+
+#### 方式 C · ASR 模型接口
+
+在「ASR 配置 → ASR 模型」选择服务商，填入 **ASR API Key**。使用内置地址时保留默认接口格式。需要手动添加模型时，点「＋ 添加模型」，每行输入一个模型 ID。回到「Caption → 识别 → ASR Model」选择服务商和模型。
+
+| 服务商 | 如何开通和填写 |
+| --- | --- |
+| [Groq](https://console.groq.com/keys) | 登录项目，点 Create API Key，命名后复制。插件已内置 `whisper-large-v3-turbo` 和 `whisper-large-v3`，可直接选择。 |
+| [火山引擎豆包语音](https://docs.volcengine.com/docs/doubao-voice/quick-start-new-console?lang=zh) | 在豆包语音控制台开通[录音文件识别极速版](https://docs.volcengine.com/docs/doubao-voice/recording-file-recognition-lite-http?lang=zh)（`volc.bigasr.auc_turbo`），在 API Key 管理页创建密钥。填写新版 API Key，旧版 App ID 和 Access Token 不适用。 |
+| OpenAI、SiliconFlow | 从下表取得密钥，选择「音频转录」，添加账号可用的语音转录模型，例如 OpenAI 的 `whisper-1`。SiliconFlow 国际站的 ASR URL 填 `https://api.siliconflow.com/v1/audio/transcriptions`。 |
+| OpenRouter | 从下表取得密钥，保留「音频对话」，选择明确支持 `input_audio` 的模型。普通文字聊天模型不能识别音频。 |
+| 自定义 | 填写完整的转录或音频对话接口 URL，选匹配的格式并添加模型 ID。本地免鉴权服务可留空密钥。 |
+
+<a id="llm"></a>
+
+### 2. LLM 配置 · 问答、总结与章节
+
+**以 OpenRouter 为例**，从申请密钥到验证只需选一个可用模型。
+
+1. 登录 [OpenRouter 密钥页](https://openrouter.ai/settings/keys)，创建密钥，命名为 Smart Caption。按需设置额度上限，复制新密钥并妥善保管。也可参考[官方入门示例](https://learn.openrouter.ai/courses/first-request/create-an-api-key)。
+2. 在「LLM 配置 → 服务商」选 OpenRouter，把密钥粘贴到「API Key」。使用官方服务时「API URL」留空。不要在密钥前添加 `Bearer`。
+3. 从 [Models](https://openrouter.ai/models) 打开一个账号有权使用的模型，复制形如 `厂商/模型名` 的完整 ID。已有列表中有目标模型就直接使用，否则点「＋ 添加模型」粘贴 ID。不要粘贴网页地址或模型展示名称。
+4. 确认「在 Chat 中启用 OpenRouter」已勾选。回到 Chat，在底部依次选择 OpenRouter 和该模型。选中两句字幕后点「提问字幕」，发送「请用一句话概括这两句」。收到与原文相符的回复后，再尝试全片总结或章节生成。
+
+其他服务商采用相同流程，在「服务商」中选对应名称即可。**先检查 API 额度、费用和模型访问权限**。已购买聊天应用订阅也请单独确认 API 是否可用。
+
+| 服务商 | 获取 API Key | 插件填写要点 |
+| --- | --- | --- |
+| OpenRouter | [Keys](https://openrouter.ai/settings/keys) → 创建密钥 | 使用完整模型 ID，保留厂商前缀。 |
+| SiliconFlow | 登录[中国站](https://cloud.siliconflow.cn/account/ak)或[国际站](https://cloud.siliconflow.com/account/ak)，在 API 密钥页新建并复制。 | 中国站使用默认地址。国际站填写 `https://api.siliconflow.com/v1/chat/completions`。密钥与站点必须一致。 |
+| OpenAI | 在 [API 平台](https://platform.openai.com/api-keys)选择项目，点 Create new secret key。 | 添加该项目可用且支持 Chat Completions 的模型 ID。 |
+| Claude | 在 [Claude Console](https://platform.claude.com/keys/api-keys) 点 Create key，为使用的工作区创建[开发者密钥](https://platform.claude.com/docs/en/get-api-key)。 | 选择 Claude，填写支持 Messages 的模型 ID。使用 Claude Code 登录的用户也可以改走第 3 节。 |
+| Gemini | 在 [Google AI Studio](https://aistudio.google.com/apikey) 创建 API Key，选择或导入 Google Cloud 项目。 | 从[模型目录](https://ai.google.dev/gemini-api/docs/models)复制模型代码，保留默认接口地址。 |
+| Zhipu 智谱 | 进入 [BigModel 项目管理](https://bigmodel.cn/usercenter/proj-mgmt/apikeys)，在 API Keys 新建密钥。 | 选择 Zhipu，添加已开通的通用 API 模型 ID。 |
+| DeepSeek | 在 [开放平台](https://platform.deepseek.com/api_keys)创建 API Key，命名并复制。 | 按[官方示例](https://api-docs.deepseek.com/)填写当前支持的模型 ID。 |
+
+使用本机 **oMLX 或 Ollama** 时，先启动服务并加载模型。选择对应服务商，添加本地模型的完整名称，免密服务需手动勾选「在 Chat 中启用」。默认端口分别为 `8000` 和 `11434`。自定义兼容服务须填写完整的 Chat Completions 地址，例如 `http://127.0.0.1:8000/v1/chat/completions`。
+
+若下拉框中没有服务商，检查是否已启用且至少添加了一个模型。认证失败时核对密钥所属项目和接口地址。提示模型不存在时，从服务商控制台重新复制模型 ID。仅文字模型可以做总结，解读截图需要支持图片的模型。
+
+<a id="agents"></a>
+
+### 3. Agent 配置 · 使用已登录的命令行工具
+
+如果已配置普通 LLM 且不打算使用 Agent，可跳过本节。插件调用本机已登录的 CLI，无需在 LLM 区重复填写密钥。需要 `/usr/bin/python3`。使用 Codex 时还需安装 [codex-acp](https://github.com/agentclientprotocol/codex-acp)，已有 npm 可运行 `npm install -g @agentclientprotocol/codex-acp`。
 
 1. 打开一个 IINA 播放窗口。在插件偏好设置的「LLM 配置」下方找到「Agent 配置」，选择 Codex、Claude Code 或 OpenCode。先在对应的 CLI 中完成登录。
 2. 点「自动查找」读取路径和模型，或手动输入可执行文件的绝对路径，点「读取模型」。只选择可信的 CLI，路径不带启动参数。读取会建立空会话，不提交字幕、图片或问题。可点「取消等待」或切换 Agent，之前的结果不会覆盖新选择。
@@ -50,6 +123,39 @@
 | OpenCode | 查找 opencode 或 OpenCode.app 中的 opencode-cli，自动加上 [acp 参数](https://opencode.ai/docs/acp/)，连接后切换到 plan。 |
 
 插件使用 /usr/bin/python3，在临时目录为每次请求新建会话。点击「追问」时会按原有规则附上上一轮语境。Agent 可以接收问题、预设、字幕和支持的媒体类型。引用视频时先将胶卷转成图片帧。智能章节、总结、字幕翻译与优化、导出文稿和 AI 检索都能使用已勾选的 Agent 模型。这些任务只传文字，不继承 Chat 工作目录、扩展或附件。Storyboard 的目录权限单独选择。使用 Agent 时不叠加插件的搜索、MCP、Skill 和推理开关。
+
+<a id="deepl"></a>
+
+### 4. DeepL 配置 · 翻译字幕
+
+1. 登录已开通 DeepL API 的账号，打开[账户 → API Keys & Limits](https://support.deepl.com/hc/en-us/articles/360020695820-API-key-for-DeepL-API)，点 Create key，命名并复制翻译密钥。
+2. 在「DeepL → API Key」中粘贴，保留 API URL 为空。插件会为以 `:fx` 结尾的密钥选择 Free 接口，其余使用标准付费接口。
+3. 载入文字字幕，在「Caption → 翻译」选择 DeepL 和目标语言，用短片检查译文。若只用 LLM 翻译，可以跳过本节。
+
+<a id="ffmpeg"></a>
+
+### 5. FFmpeg 配置 · 识别、抽帧、导出与合并
+
+1. 打开「终端」，先运行 `brew --version`。如果找不到 brew，请按 [Homebrew 官网](https://brew.sh/zh-cn/)安装，并执行安装结束时 Next steps 给出的环境配置命令，重新打开终端。
+2. 已有 FFmpeg 可跳过第一行。安装后检查两个程序是否都能显示路径和版本。
+
+```sh
+brew install ffmpeg
+command -v ffmpeg
+command -v ffprobe
+ffmpeg -version
+ffprobe -version
+```
+
+3. 保持 IINA 播放窗口开启，在偏好设置的 DeepL 下方找到「FFmpeg」，点「自动查找」。若没有找到，填写 `command -v ffmpeg` 返回的完整路径。Apple 芯片常见 `/opt/homebrew/bin/ffmpeg`，Intel 常见 `/usr/local/bin/ffmpeg`。请填到文件名，字段中不加引号或参数。
+4. 插件会在同一目录查找 `ffprobe`。若提示缺少它，请核对两条路径的目录是否一致。用 [Homebrew](https://formulae.brew.sh/formula/ffmpeg) 安装后，也可以运行 `ls "$(brew --prefix ffmpeg)/bin/"`，确认两个程序都在，再将该目录下的 ffmpeg 完整路径填入设置。
+5. 在一段带字幕的本地视频中选择两行，点「导出片段」检查预览。试导出一个短片，确认 MP4 能播放、声音正常，勾选独立字幕时还应得到对应的 SRT。
+
+### 6. 对话扩展 · 按需启用
+
+联网搜索可沿用 OpenRouter 配置。使用 Tavily 时登录 [Tavily 控制台](https://app.tavily.com/)，在 API Keys 中复制或创建密钥，粘贴到「对话扩展 → 联网搜索 → Tavily API Key」。MCP 可填服务配置或 JSON 文件绝对路径，Skill 每行填写一个目录。回到 Chat 的扩展菜单选择本次要使用的项目。只需字幕问答时可全部留空。
+
+## 功能与进阶设置
 
 ### 推理等级
 
