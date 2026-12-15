@@ -223,7 +223,7 @@ body > .provider :is(input,select,button){font-size:13px}
     });
     const empty=!workspace.media && !workspace.paths.length;
     get("warning").textContent=empty ? "请勾选视频所在文件夹或添加目录。" :
-      workspace.mode==="write" ? "可读取文件并新建或修改文稿。文件内容可能发送至云端。" :
+      workspace.mode==="write" ? "读写允许 Agent 执行命令和修改文件。文件内容可能发送至云端。" :
       "读取的文件内容可能发送至云端。";
   }
   function applyWorkspace(){
@@ -233,7 +233,7 @@ body > .provider :is(input,select,button){font-size:13px}
   }
   access.onchange=()=>{
     current.workspace.mode=access.value;
-    if(access.value==="write")current.workspace.media=true;
+    if(access.value!=="isolated" && !current.workspace.paths.length)current.workspace.media=true;
     applyWorkspace();
   };
   media.onchange=()=>{

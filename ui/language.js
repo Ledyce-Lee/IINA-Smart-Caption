@@ -2,6 +2,27 @@
 (function () {
   "use strict";
   const labels = {
+    "当前没有本地媒体": "No local media",
+    "读写允许 Agent 执行命令和修改文件。已有授权可能直接生效。": "Read & write allows commands and file changes. Existing grants may apply automatically.",
+    "读写允许 Agent 执行命令和修改文件。文件内容可能发送至云端。": "Read & write allows commands and file changes. File content may be sent to the cloud.",
+    "审批方式": "Approval mode",
+    "文件夹绝对路径": "Absolute directory path",
+    "Agent 可执行命令、读写文件。已有授权可能直接生效，工作目录不限制全部访问。": "Agents can run commands and edit files. Existing permissions may apply automatically, including outside this directory.",
+    "新建会话": "New Session",
+    "重置目录": "Reset Folders",
+    "追加": "Add",
+    "已排队，当前任务完成后发送": "Queued until the current task finishes",
+    "原会话已结束，追加内容未发送。": "Session ended. The queued message was not sent.",
+    "追加内容未发送，已放回输入框。": "Unsent messages returned to the input box.",
+    "请求审批": "Approval requested",
+    "允许一次": "Allow once",
+    "拒绝": "Deny",
+    "本次会话允许": "Allow for session",
+    "提交回复": "Submit",
+    "输入回复": "Your answer",
+    "已提交回复": "Response submitted",
+    "完整请求": "Full request",
+    "请回答每个问题。": "Answer every question.",
     "还原": "Reset",
     "还原范围": "Reset scope",
     "清除缓存": "Clear cache",
@@ -917,6 +938,7 @@
   const attributes = ["title", "aria-label", "placeholder", "alt"];
   // Never translate media, model output, saved user data or editable text.
   const content = [
+    ".agent-tool", ".agent-ask pre", ".agent-ask fieldset label", ".agent-ask legend",
     "script", "style", "svg", "[contenteditable]", "#ui-language", "#agent-models label",
     ".message.user .bubble", ".message.assistant .bubble", ".chat-diagnostic",
     ".caption-main", ".caption-secondary", ".chapter-jump", ".chapter-cue", ".sc-text b",
