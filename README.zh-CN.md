@@ -1,12 +1,12 @@
 # Smart Caption for IINA
 
-[English](README.md) · **简体中文**　|　[下载 2.0.0](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.0.0/Smart-Caption-for-IINA-2.0.0.iinaplgz) · [更新记录](CHANGELOG.md)
+[English](README.md) · **简体中文**　|　[下载 2.1.4](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.1.4/Smart-Caption-for-IINA-2.1.4.iinaplgz) · [更新记录](CHANGELOG.md)
 
 Smart Caption 是为 macOS 播放器 IINA 1.5.x 开发的视频助手插件，可生成、翻译和优化字幕，支持字幕检索、章节导航和片段导出。你可以围绕字幕、画面和视频片段与 AI 对话，也可以调用本机的 Codex、Claude Code 或 OpenCode 分析视频内容，生成带时间链接的总结、课程讲义和图文笔记。
 
 ## 安装
 
-1. 下载 [2.0.0 安装包](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.0.0/Smart-Caption-for-IINA-2.0.0.iinaplgz)，用 IINA 打开 `.iinaplgz`。升级时选择替换已有版本，安装后重启 IINA。可用随附的 [SHA-256 文件](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.0.0/Smart-Caption-for-IINA-2.0.0.sha256)校验下载。
+1. 下载 [2.1.4 安装包](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.1.4/Smart-Caption-for-IINA-2.1.4.iinaplgz)，用 IINA 打开 `.iinaplgz`。升级时选择替换已有版本，安装后重启 IINA。可用随附的 [SHA-256 文件](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.1.4/Smart-Caption-for-IINA-2.1.4.sha256)校验下载。
 2. 打开一个本地视频，按 `Ctrl+Shift+A`，或从「插件」菜单选择「打开 Smart Caption for IINA」。
 
 设置首项「语言」支持简体中文和 English。默认简体中文，覆盖升级沿用同一插件的偏好设置。切换语言不改写已有字幕、笔记和章节。英文界面下，新生成的章节、总结和 Storyboard 默认使用英文。IINA 插件菜单项在下次载入插件时更新。

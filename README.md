@@ -1,12 +1,12 @@
 # Smart Caption for IINA
 
-**English** · [简体中文](README.zh-CN.md)　|　[Download 2.0.0](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.0.0/Smart-Caption-for-IINA-2.0.0.iinaplgz) · [Releases](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases)
+**English** · [简体中文](README.zh-CN.md)　|　[Download 2.1.4](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.1.4/Smart-Caption-for-IINA-2.1.4.iinaplgz) · [Releases](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases)
 
 Smart Caption adds subtitle generation, translation and editing to [IINA](https://iina.io/) 1.5.x on macOS. Search transcripts, navigate chapters, export clips and ask AI questions about the video. You can also use Codex, Claude Code or OpenCode on your Mac to analyze selected scenes and generate summaries, lecture notes and illustrated Markdown notes with links back to the video.
 
 ## Install
 
-1. [Download the plugin](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.0.0/Smart-Caption-for-IINA-2.0.0.iinaplgz) and open it with IINA. Choose **Replace** to upgrade, then restart IINA. The plugin keeps its identifier and existing preferences. A [SHA-256 checksum](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.0.0/Smart-Caption-for-IINA-2.0.0.sha256) is available for verification.
+1. [Download the plugin](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.1.4/Smart-Caption-for-IINA-2.1.4.iinaplgz) and open it with IINA. Choose **Replace** to upgrade, then restart IINA. The plugin keeps its identifier and existing preferences. A [SHA-256 checksum](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.1.4/Smart-Caption-for-IINA-2.1.4.sha256) is available for verification.
 2. In **IINA → Settings → Plugins → Smart Caption for IINA → Preferences**, choose **English** in the first menu. The initial language is Simplified Chinese. Both languages ship in the same package.
 3. Open a local video. If it already has a text subtitle track, select it in IINA. Press **Control + Shift + A** or open Smart Caption from the Plugins menu.
 
