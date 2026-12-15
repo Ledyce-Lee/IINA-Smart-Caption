@@ -326,6 +326,10 @@ Note 阅读状态会保留时间链接的跳转能力；点击“修改”后可
 ```sh
 build_dir=$(mktemp -d)
 mkdir "$build_dir/Smart-Caption-for-IINA"
-git archive HEAD -- Info.json main.js ui helpers | tar -x -C "$build_dir/Smart-Caption-for-IINA"
+git archive HEAD -- LICENSE Info.json main.js ui helpers | tar -x -C "$build_dir/Smart-Caption-for-IINA"
 (cd "$build_dir" && /Applications/IINA.app/Contents/MacOS/iina-plugin pack Smart-Caption-for-IINA)
 ```
+
+## 许可证
+
+Smart Caption for IINA 采用 [MIT 许可证](LICENSE)。

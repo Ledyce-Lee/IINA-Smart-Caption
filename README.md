@@ -181,8 +181,12 @@ Omit `--media` to skip FFmpeg and ffprobe. The tests use simulated model respons
 ```sh
 build_dir=$(mktemp -d)
 mkdir "$build_dir/Smart-Caption-for-IINA"
-git archive HEAD -- Info.json main.js ui helpers | tar -x -C "$build_dir/Smart-Caption-for-IINA"
+git archive HEAD -- LICENSE Info.json main.js ui helpers | tar -x -C "$build_dir/Smart-Caption-for-IINA"
 (cd "$build_dir" && /Applications/IINA.app/Contents/MacOS/iina-plugin pack Smart-Caption-for-IINA)
 ```
 
 Starting with 2.0.0, release tags use `vMAJOR.MINOR.PATCH`. Increment the integer `ghVersion` for each update. Publish the package and its checksum on GitHub Releases.
+
+## License
+
+Smart Caption for IINA is licensed under the [MIT License](LICENSE).
