@@ -103,6 +103,14 @@ Skip this if you only use an API provider. Agents use an existing CLI login and 
 3. Check at least one returned model and enable the agent. Start with isolated access. Select a checked model and click **Test connection**. After a path change, reload and select the models again.
 4. In Chat choose the agent, then the model. Try a short text question before granting folder access or attaching media.
 
+#### Run tasks in Chat
+
+Choose an agent, open **Chat extensions**, choose **Read & write**, then check the working directory and approval mode. Send the task from the usual composer. Read only allows the agent to inspect files via the plugin without writing. Isolated provides no folder access. The starting directory defaults to the local media folder and is not an access boundary. Use trusted folders only. The CLI can load project tools, run commands, change files and send data to its provider. Regular Chat folder limits do not govern native tools.
+
+With the media folder selected, unscoped tasks include the local media path and, when referenced and readable, the path to a temporary SRT copy. Expand tool rows and review requests in the conversation. Ask for Approval uses native permission rules, so previously allowed actions may run immediately. Codex uses app-server with human review or Approve for Me. Claude Code supports manual approval, Accept Edits, Auto and Plan. OpenCode ACP supports Build and Plan. Availability depends on the installed CLI and account.
+
+Answer structured Codex and Claude Code questions in the bubble. Reply to ordinary questions in the composer. Codex steers the current turn when supported. OpenCode and Claude Code queue additional messages and send them together in order on the next turn of the same session. Choose New Session in Chat extensions to start fresh on your next message while keeping folders and approval mode. Reset Folders clears temporary folders, restores saved folders and refreshes the media path. Changing folder permissions restores Ask for Approval. Cancelling, changing media or agent settings, refreshing Chat and closing the window end the session without undoing file changes.
+
 <a id="deepl"></a>
 
 ### 4. DeepL
@@ -155,7 +163,7 @@ Smart Caption requests file access for media, subtitles, notes and screenshots, 
 
 AI search can send the entire subtitle track in batches. Cloud transcription sends audio. Attachments and optional Storyboard frame analysis can send media to the selected service. Long tasks may incur several billable requests. Review your provider’s terms and check generated claims against the source.
 
-Agent directory access starts isolated. Chat and Storyboard can grant read-only or read/write access to selected folders. These controls govern the plugin’s file interface. The CLI still uses its own account and configuration. Use trusted executables, MCP servers and Skill folders. Writes already completed remain on disk if you cancel.
+Chat starts isolated unless configured otherwise. Read only and Read & write share the authorized folder list. The local media folder is first by default. Uncheck it to use the first custom folder instead. Codex and Claude Code receive additional roots. OpenCode may request permission outside its starting directory. Storyboard has separate permissions. Cancelling a task does not undo completed writes.
 
 The subtitle context limit defaults to 51,200 characters. Reset it independently or use the reset panel at the end of preferences. You can clear temporary caches, restore general settings while keeping service configurations, reset one group (ASR models, LLM, Agent, DeepL, web search, MCP or Skill), or restore all preferences. Saved notes and media files are preserved.
 

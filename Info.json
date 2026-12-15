@@ -5,7 +5,7 @@
     "file-system",
     "show-osd"
   ],
-  "version": "2.0.0",
+  "version": "2.1.4",
   "preferenceDefaults": {
     "ui_language": "zh-Hans",
     "max_context_chars": 51200,
@@ -144,5 +144,5 @@
     }
   },
   "ghRepo": "Ledyce-Lee/IINA-Smart-Caption",
-  "ghVersion": 19
+  "ghVersion": 20
 }

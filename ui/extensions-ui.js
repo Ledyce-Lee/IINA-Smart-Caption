@@ -21,6 +21,9 @@
           <button type="button" data-access="write">读写</button>
         </div>
         <div id="session-folders" hidden>
+          <h3>工作目录</h3>
+          <label class="agent-folder"><input type="checkbox" id="session-media">视频所在文件夹</label>
+          <div id="session-media-path"></div>
           <div id="session-roots"></div>
           <div class="session-row">
             <input type="text" id="session-directory" placeholder="临时授权文件夹路径" aria-label="临时授权文件夹路径" spellcheck="false">
@@ -29,6 +32,14 @@
             </button>
           </div>
           <div id="session-error" role="status"></div>
+        </div>
+        <div id="agent-session" hidden>
+          <label>审批方式<select id="agent-policy"></select></label>
+          <p>读写允许 Agent 执行命令和修改文件。已有授权可能直接生效。</p>
+          <div class="ext-options agent-session-actions">
+            <button type="button" id="agent-new">新建会话</button>
+            <button type="button" id="agent-reset-folders">重置目录</button>
+          </div>
         </div>
       </section>
       <section class="ext-group">
@@ -170,10 +181,56 @@
   const folderError = byId("session-error");
   let agents = [], accessKey = "", accessMode = "isolated", temporary = [];
 
+  const useMedia = byId("session-media");
+  const policy = byId("agent-policy");
+  let savedPaths = [];
+  const modes = {
+    "agent-codex":[["review","Approve for Me"]],
+    "agent-claude":[["edits","Accept Edits"],["auto","Auto"],["plan","Plan"]],
+    "agent-opencode":[["plan","Plan"]]
+  };
+  function resetLive() {
+    iina.postMessage("agent-reset",{});
+    policy.replaceChildren(new Option("Ask for Approval","ask"));
+    for (const [value,label] of modes[provider.value] || []) policy.add(new Option(label,value));
+  }
+  useMedia.onchange = () => {
+    resetLive();
+    render();
+    position();
+  };
+  iina.onMessage("agent-location", data => {
+    byId("session-media-path").textContent = data.cwd || "当前没有本地媒体";
+  });
+  for (const control of [policy,model,effort]) {
+    control.addEventListener("change",()=>{
+      if (accessMode === "write") iina.postMessage("agent-reset",{});
+    });
+  }
+  byId("agent-new").onclick = () => {
+    iina.postMessage("agent-reset",{});
+    window.__smartCaptionFollowup = null;
+    setOpen(false);
+    byId("question").focus();
+  };
+  byId("agent-reset-folders").onclick = () => {
+    const workspace = agents.find(item => item.id === provider.value)?.workspace;
+    restoreFolders(workspace, true);
+    render();
+    position();
+    folderInput.focus();
+  };
+  function agentAccess() {
+    if (!useAgent()) return undefined;
+    if (accessMode === "isolated") return {mode:accessMode};
+    return {mode:accessMode, media:useMedia.checked, paths:temporary.slice(),
+      approval:accessMode === "write" ? policy.value : undefined};
+  }
+
   function showFolders() {
     const rows = byId("session-roots");
     rows.replaceChildren();
-    for (const folder of temporary) {
+    for (const folder of savedPaths.concat(temporary)) {
       const row = document.createElement("div");
       row.className = "session-row";
       const name = document.createElement("span");
@@ -184,14 +241,27 @@
       remove.setAttribute("aria-label","移除临时授权 "+folder);
       remove.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg>';
       remove.onclick = () => {
+        resetLive();
         temporary = temporary.filter(item => item !== folder);
         showFolders();
         render();
       };
       row.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4a1 1 0 0 1 1-1H6l1.5 1.8h6a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1Z"/></svg>';
-      row.append(name,remove);
+      row.append(name);
+      if (temporary.includes(folder)) row.append(remove);
       rows.append(row);
     }
+  }
+  function restoreFolders(workspace, manual = false) {
+    savedPaths = workspace?.paths || [];
+    const includeMedia = !!workspace?.media || !savedPaths.length;
+    if (!manual || temporary.length || useMedia.checked !== includeMedia) resetLive();
+    useMedia.checked = includeMedia;
+    temporary = [];
+    folderInput.value = folderError.textContent = "";
+    showFolders();
+    byId("session-media-path").textContent = "";
+    if (useAgent()) iina.postMessage("agent-location",{});
   }
   function renderAccess() {
     const workspace = agents.find(item => item.id === provider.value)?.workspace;
@@ -199,20 +269,22 @@
     if (key !== accessKey) {
       accessKey = key;
       accessMode = workspace?.mode || "isolated";
-      temporary = [];
-      folderInput.value = folderError.textContent = "";
-      showFolders();
+      restoreFolders(workspace);
     }
     for (const option of agentPanel.querySelectorAll("[data-access]")) {
       option.setAttribute("aria-pressed",String(option.dataset.access === accessMode));
     }
-    byId("session-folders").hidden = accessMode !== "write";
-    return useAgent() && (temporary.length || accessMode !== (workspace?.mode || "isolated"));
+    byId("session-media-path").hidden = !useMedia.checked;
+    byId("agent-session").hidden = accessMode !== "write";
+    byId("session-folders").hidden = accessMode === "isolated";
+    return useAgent() && (accessMode === "write" || temporary.length || accessMode !== (workspace?.mode || "isolated"));
   }
   for (const option of agentPanel.querySelectorAll("[data-access]")) {
     option.onclick = () => {
+      if (accessMode === option.dataset.access) return;
+      resetLive();
       accessMode = option.dataset.access;
-      if (accessMode !== "write") {
+      if (accessMode === "isolated") {
         temporary = [];
         folderInput.value = folderError.textContent = "";
         showFolders();
@@ -227,7 +299,10 @@
       folderError.textContent = "请填写完整文件夹路径。";
       return;
     }
-    if (!temporary.includes(path)) temporary.push(path);
+    if (!savedPaths.includes(path) && !temporary.includes(path)) {
+      resetLive();
+      temporary.push(path);
+    }
     folderInput.value = folderError.textContent = "";
     showFolders();
     render();
@@ -380,6 +455,7 @@
     panel.classList.toggle("show", open);
     button.setAttribute("aria-expanded", String(open));
     if (open) {
+      if (useAgent()) iina.postMessage("agent-location",{});
       refreshReasoningCapability();
       position();
     }
@@ -509,7 +585,7 @@
       if (!effortChanged && provider.value !== "agent-opencode") return "";
       return effort.value;
     },
-    agentAccess:() => useAgent() ? {mode:accessMode, paths:temporary.slice()} : undefined,
+    agentAccess,
     display:() => useAgent() ? "none" : display, reasoningMode:() => useAgent() ? "auto" : reasoningMode, valid:() => useAgent() || search !== "external" || Boolean(query.value.trim())};
   if (window.smartMediaCaps) media(window.smartMediaCaps);
   render();
