@@ -322,7 +322,7 @@
       if (item.dataset.kind === "mcp") {
         const server = item.dataset.server;
         (data.mcp[server] || (data.mcp[server] = [])).push(item.value);
-      } else {
+      } else if (item.dataset.kind === "skill") {
         data.skills.push(item.value);
       }
     }
