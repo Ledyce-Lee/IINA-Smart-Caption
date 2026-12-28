@@ -1938,6 +1938,32 @@ function clearChatImage(data) {
 function mediaFolder() {
   try {return mediaDirectory(localMediaPath())||"/";} catch(_){return "/";}
 }
+// Share the current preflight result with prepareModelRequest's synchronous check.
+let omlxVisionCheck = null;
+
+async function refreshOmlxVision(data) {
+  omlxVisionCheck = null;
+  try {
+    const {endpoint, apiKey, model} = selectedProvider(data);
+    const statusUrl = endpoint.replace(/\/chat\/completions\/?(?:\?.*)?$/i, "/models/status");
+    if (statusUrl === endpoint) return;
+    const check = {endpoint, model, image: undefined};
+    omlxVisionCheck = check;
+    const args = ["-fsS", "--globoff", "--connect-timeout", "2", "--max-time", "5"];
+    if (apiKey) args.push("-H", "Authorization: Bearer " + apiKey);
+    const result = await utils.exec("/usr/bin/curl", [...args, statusUrl]);
+    if (result.status !== 0) return;
+    const models = JSON.parse(result.stdout).models;
+    if (!Array.isArray(models)) return;
+    const entry = models.find(item => item?.id === model);
+    const type = entry?.model_type || entry?.engine_type;
+    if (type === "vlm") check.image = entry.skip_vision_encoder !== true;
+    else if (type === "llm") check.image = false;
+  } catch (_) {
+    // Older servers and proxies may only expose chat completions.
+  }
+}
+
 function chatMediaCaps(data) {
   if (String(data.provider).startsWith("agent-")) {
     const config = agentConfigs().find(item => item.id === data.provider);
@@ -1946,6 +1972,14 @@ function chatMediaCaps(data) {
   }
   const id=data.provider, protocol=PROVIDERS[id]?.protocol;
   const name=String(data.model==="__custom__"?data.customModel:data.model||"").trim().toLowerCase();
+  if (id === "omlx") {
+    const endpoint = String(pref(PROVIDERS.omlx.endpointPref, "")).trim() || PROVIDERS.omlx.defaultEndpoint;
+    const check = omlxVisionCheck;
+    let image;
+    if (check?.endpoint === endpoint && check.model.toLowerCase() === name) image = check.image;
+    if (image === undefined && /(?:^|\/)muse-glimmer-1\.5-30b-layerfit-tcq-mlx-2\.5bit$/.test(name)) image = true;
+    if (image !== undefined) return {video:false, audio:false, image, multi:image};
+  }
   const entry=id==="openrouter" && officialOpenRouterEndpoint() &&
     (openRouterReasoningCatalog.get(name)||openRouterReasoningCatalog.get(name.split(":")[0]));
   const modes=entry?.architecture?.input_modalities;
@@ -3948,6 +3982,7 @@ standaloneWindow.onMessage("film-folder-pick",function(data){pickFilmDirectory(d
 standaloneWindow.onMessage("reference-check",function(data){
   const done=()=>post("reference-check",{id:data.id,caps:chatMediaCaps(data)});
   if(data.provider==="openrouter")refreshOpenRouterReasoningCatalog().then(done);
+  else if(data.provider==="omlx")refreshOmlxVision(data).then(done);
   else done();
 });
 standaloneWindow.onMessage("chat-reasoning-capability", function (data) {
