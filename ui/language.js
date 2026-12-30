@@ -2,6 +2,14 @@
 (function () {
   "use strict";
   const labels = {
+    "Desktop 默认使用 9931 端口。独立 llama-server 可填 http://127.0.0.1:8080 或完整接口地址。": "Desktop defaults to port 9931. For standalone llama-server, enter http://127.0.0.1:8080 or the full endpoint.",
+    "导入模型列表": "Import models",
+    "正在读取模型列表…": "Fetching models…",
+    "地址已更改，请重新导入。": "Endpoint changed. Import again.",
+    "服务未列出模型，请先在服务中添加模型。": "No models found. Add a model in the server first.",
+    "已合并模型列表。": "Model lists merged.",
+    "读取超时，请先打开 IINA 播放窗口再重试。": "Request timed out. Open an IINA player window and try again.",
+    "无法读取模型列表，请检查服务地址和 API Key。": "Cannot fetch models. Check the endpoint and API key.",
     "当前没有本地媒体": "No local media",
     "读写允许 Agent 执行命令和修改文件。已有授权可能直接生效。": "Read & write allows commands and file changes. Existing grants may apply automatically.",
     "读写允许 Agent 执行命令和修改文件。文件内容可能发送至云端。": "Read & write allows commands and file changes. File content may be sent to the cloud.",

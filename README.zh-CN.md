@@ -1,12 +1,12 @@
 # Smart Caption for IINA
 
-[English](README.md) · **简体中文**　|　[下载 2.1.6](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.1.6/Smart-Caption-for-IINA-2.1.6.iinaplgz) · [更新记录](CHANGELOG.md)
+[English](README.md) · **简体中文**　|　[下载 2.1.7](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.1.7/Smart-Caption-for-IINA-2.1.7.iinaplgz) · [更新记录](CHANGELOG.md)
 
 Smart Caption 是为 macOS 播放器 IINA 1.5.x 开发的视频助手插件，可生成、翻译和优化字幕，支持字幕检索、章节导航和片段导出。你可以围绕字幕、画面和视频片段与 AI 对话，也可以调用本机的 Codex、Claude Code 或 OpenCode 分析视频内容，生成带时间链接的总结、课程讲义和图文笔记。
 
 ## 安装
 
-1. 下载 [2.1.6 安装包](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.1.6/Smart-Caption-for-IINA-2.1.6.iinaplgz)，用 IINA 打开 `.iinaplgz`。升级时选择替换已有版本，安装后重启 IINA。可用随附的 [SHA-256 文件](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.1.6/Smart-Caption-for-IINA-2.1.6.sha256)校验下载。
+1. 下载 [2.1.7 安装包](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.1.7/Smart-Caption-for-IINA-2.1.7.iinaplgz)，用 IINA 打开 `.iinaplgz`。升级时选择替换已有版本，安装后重启 IINA。可用随附的 [SHA-256 文件](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.1.7/Smart-Caption-for-IINA-2.1.7.sha256)校验下载。
 2. 打开一个本地视频，按 `Ctrl+Shift+A`，或从「插件」菜单选择「打开 Smart Caption for IINA」。
 
 设置首项「语言」支持简体中文和 English。默认简体中文，覆盖升级沿用同一插件的偏好设置。切换语言不改写已有字幕、笔记和章节。英文界面下，新生成的章节、总结和 Storyboard 默认使用英文。IINA 插件菜单项在下次载入插件时更新。
@@ -87,6 +87,10 @@ videocaptioner transcribe --help
 | Gemini | 在 [Google AI Studio](https://aistudio.google.com/apikey) 创建 API Key，选择或导入 Google Cloud 项目。 | 从[模型目录](https://ai.google.dev/gemini-api/docs/models)复制模型代码，保留默认接口地址。 |
 | Zhipu 智谱 | 进入 [BigModel 项目管理](https://bigmodel.cn/usercenter/proj-mgmt/apikeys)，在 API Keys 新建密钥。 | 选择 Zhipu，添加已开通的通用 API 模型 ID。 |
 | DeepSeek | 在 [开放平台](https://platform.deepseek.com/api_keys)创建 API Key，命名并复制。 | 按[官方示例](https://api-docs.deepseek.com/)填写当前支持的模型 ID。 |
+
+使用 **llama.cpp** 时，先在 Desktop 中启动模型，再到「LLM 配置」选择 llama.cpp。地址留空使用 `http://127.0.0.1:9931`。独立运行的 [llama-server](https://github.com/ggml-org/llama.cpp/tree/master/tools/server) 或其他提供 OpenAI 兼容接口的前端，可以填服务地址（如 `http://127.0.0.1:8080`）、以 `/v1` 结尾的地址或完整的 Chat Completions 地址。按需填写密钥。打开 IINA 播放窗口，点击「导入模型列表」或手动添加准确的模型 ID，再勾选「在 Chat 中启用 llama.cpp」。
+
+导入时保留已有模型，合并服务 `/v1/models` 返回的列表。若列表为空，请确认模型已注册到当前服务。图片需要视觉模型及其所需的配套投影文件。Chat 优先读取模型声明的输入类型，缺少信息时允许尝试发送图片。直接发送视频或音频需要服务明确声明支持。MCP 需要模型和对话模板支持工具调用，请在插件内按轮选择工具。Desktop 自己的 MCP 配置不会自动导入。
 
 使用本机 **oMLX 或 Ollama** 时，先启动服务并加载模型。选择对应服务商，添加本地模型的完整名称，免密服务需手动勾选「在 Chat 中启用」。默认端口分别为 `8000` 和 `11434`。自定义兼容服务须填写完整的 Chat Completions 地址，例如 `http://127.0.0.1:8000/v1/chat/completions`。
 

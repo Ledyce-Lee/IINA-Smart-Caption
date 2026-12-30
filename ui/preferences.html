@@ -61,7 +61,7 @@
   <p class="hint">可选 Whisper Large V3 Turbo 或 Whisper Large V3。</p>
 </div>
 <div class="asr-provider-detail" data-asr-provider="custom" hidden><label>ASR API Key<input type="password" data-pref-key="asr_custom_api_key" autocomplete="off" placeholder="本地无鉴权接口可留空"></label><label>ASR API URL<input type="url" data-pref-key="asr_custom_endpoint" placeholder="填写完整转录或音频对话接口URL"></label><label>接口格式<select data-pref-key="asr_custom_protocol"><option value="transcription">音频转录 · /audio/transcriptions</option><option value="chat">音频对话 · input_audio</option></select></label><div class="asr-model-label">模型</div><div class="asr-model-rows model-rows"></div><button class="asr-add add" type="button">＋ 添加模型</button></div></section>
-  <div class="provider llm-config"><h2>LLM 配置</h2><label>服务商<select id="llm-provider-select" aria-label="LLM 配置服务商"><option value="openrouter">OpenRouter</option><option value="siliconflow">SiliconFlow</option><option value="openai">OpenAI</option><option value="claude">Claude</option><option value="gemini">Gemini</option><option value="zhipu">Zhipu</option><option value="deepseek">DeepSeek</option><option value="omlx">oMLX</option><option value="ollama">Ollama</option><option value="custom">自定义</option></select></label></div>
+  <div class="provider llm-config"><h2>LLM 配置</h2><label>服务商<select id="llm-provider-select" aria-label="LLM 配置服务商"><option value="openrouter">OpenRouter</option><option value="siliconflow">SiliconFlow</option><option value="openai">OpenAI</option><option value="claude">Claude</option><option value="gemini">Gemini</option><option value="zhipu">Zhipu</option><option value="deepseek">DeepSeek</option><option value="omlx">oMLX</option><option value="llamacpp">llama.cpp</option><option value="ollama">Ollama</option><option value="custom">自定义</option></select></label></div>
   <div class="provider provider-detail" data-provider="openrouter"><h2>OpenRouter</h2><label>API Key<input type="password" data-pref-key="openrouter_api_key" placeholder="sk-or-…"></label><label>API URL（可选）<input type="url" data-pref-key="openrouter_endpoint" placeholder="留空使用官方默认 URL"></label><p class="hint">默认：https://openrouter.ai/api/v1/chat/completions</p><div class="model-title">模型</div><div class="model-rows"></div><button class="add" type="button">＋ 添加模型</button></div>
   <div class="provider provider-detail" data-provider="siliconflow"><h2>SiliconFlow</h2><label>API Key<input type="password" data-pref-key="siliconflow_api_key" placeholder="sk-…"></label><label>API URL（可选）<input type="url" data-pref-key="siliconflow_endpoint" placeholder="留空使用官方默认 URL"></label><p class="hint">中国站密钥可留空，默认使用 api.siliconflow.cn。国际站 API URL 填写 https://api.siliconflow.com/v1/chat/completions。</p><div class="model-title">模型</div><div class="model-rows"></div><button class="add" type="button">＋ 添加模型</button></div>
   <div class="provider provider-detail" data-provider="openai"><h2>OpenAI</h2><label>API Key<input type="password" data-pref-key="openai_api_key" placeholder="sk-…"></label><label>API URL（可选）<input type="url" data-pref-key="openai_endpoint" placeholder="留空使用 OpenAI 官方 URL"></label><p class="hint">默认：https://api.openai.com/v1/chat/completions</p><div class="model-title">模型</div><div class="model-rows"></div><button class="add" type="button">＋ 添加模型</button></div>
@@ -70,6 +70,7 @@
   <div class="provider provider-detail" data-provider="zhipu"><h2>Zhipu</h2><label>API Key<input type="password" data-pref-key="zhipu_api_key" placeholder="Zhipu API Key"></label><label>API URL（可选）<input type="url" data-pref-key="zhipu_endpoint" placeholder="留空使用官方默认 URL"></label><p class="hint">默认：https://open.bigmodel.cn/api/paas/v4/chat/completions</p><div class="model-title">模型</div><div class="model-rows"></div><button class="add" type="button">＋ 添加模型</button></div>
   <div class="provider provider-detail" data-provider="deepseek"><h2>DeepSeek</h2><label>API Key<input type="password" data-pref-key="deepseek_api_key" placeholder="DeepSeek API Key"></label><label>API URL（可选）<input type="url" data-pref-key="deepseek_endpoint" placeholder="留空使用官方默认 URL"></label><p class="hint">默认：https://api.deepseek.com/chat/completions</p><div class="model-title">模型</div><div class="model-rows"></div><button class="add" type="button">＋ 添加模型</button></div>
   <div class="provider provider-detail" data-provider="omlx"><h2>oMLX</h2><label>API Key（可选）<input type="password" data-pref-key="omlx_api_key" placeholder="本地服务通常无需填写"></label><label>本地 API URL（可选）<input type="url" data-pref-key="omlx_endpoint" placeholder="留空使用 http://127.0.0.1:8000/v1/chat/completions"></label><p class="hint">本地 OpenAI 兼容服务。需在下方至少添加一个模型。</p><div class="model-title">模型</div><div class="model-rows"></div><button class="add" type="button">＋ 添加模型</button></div>
+  <div class="provider provider-detail" data-provider="llamacpp"><h2>llama.cpp</h2><label>API Key（可选）<input type="password" data-pref-key="llamacpp_api_key" placeholder="本地服务通常无需填写"></label><label>本地 API URL（可选）<input type="url" data-pref-key="llamacpp_endpoint" placeholder="留空使用 http://127.0.0.1:9931/v1/chat/completions"></label><p class="hint">Desktop 默认使用 9931 端口。独立 llama-server 可填 http://127.0.0.1:8080 或完整接口地址。</p><div class="model-title">模型</div><div class="model-rows"></div><button class="add" type="button">＋ 添加模型</button> <button type="button" id="llama-import">导入模型列表</button><p class="hint" role="status" id="llama-status"></p></div>
   <div class="provider provider-detail" data-provider="ollama"><h2>Ollama</h2><label>API Key（可选）<input type="password" data-pref-key="ollama_api_key" placeholder="本地服务通常无需填写"></label><label>本地 API URL（可选）<input type="url" data-pref-key="ollama_endpoint" placeholder="留空使用 http://127.0.0.1:11434/v1/chat/completions"></label><p class="hint">本地 OpenAI 兼容服务。需在下方至少添加一个模型。</p><div class="model-title">模型</div><div class="model-rows"></div><button class="add" type="button">＋ 添加模型</button></div>
   <div class="provider provider-detail" data-provider="custom"><h2>自定义</h2><label>API Key（可选）<input type="password" data-pref-key="custom_api_key" placeholder="本地接口可留空"></label><label>API URL<input type="url" data-pref-key="custom_endpoint" placeholder="https://example.com/v1/chat/completions"></label><p class="hint">采用 OpenAI 兼容的 Chat Completions 接口。远程接口需要 API Key。</p><div class="model-title">模型</div><div class="model-rows"></div><button class="add" type="button">＋ 添加模型</button></div>
 <style>
@@ -540,7 +541,7 @@ body > .provider :is(input,select,button){font-size:13px}
   </div>
   <script>
     (function(){
-      var definitions={openrouter:{key:"openrouter_models",fallback:["~z-ai/glm-flash-latest","~google/gemini-flash-latest","openai/gpt-chat-latest"]},siliconflow:{key:"siliconflow_models",fallback:[]},openai:{key:"openai_models",fallback:[]},claude:{key:"claude_models",fallback:[]},gemini:{key:"gemini_models",fallback:[]},zhipu:{key:"zhipu_models",fallback:[]},deepseek:{key:"deepseek_models",fallback:[]},omlx:{key:"omlx_models",fallback:[]},ollama:{key:"ollama_models",fallback:[]},custom:{key:"custom_models",fallback:[]}},themeKey="appearance_themes",themeStoreKey="appearance_themes_store_v2",selectedThemeStoreKey="appearance_selected_theme_store_v2";
+      var definitions={openrouter:{key:"openrouter_models",fallback:["~z-ai/glm-flash-latest","~google/gemini-flash-latest","openai/gpt-chat-latest"]},siliconflow:{key:"siliconflow_models",fallback:[]},openai:{key:"openai_models",fallback:[]},claude:{key:"claude_models",fallback:[]},gemini:{key:"gemini_models",fallback:[]},zhipu:{key:"zhipu_models",fallback:[]},deepseek:{key:"deepseek_models",fallback:[]},omlx:{key:"omlx_models",fallback:[]},llamacpp:{key:"llamacpp_models",fallback:[]},ollama:{key:"ollama_models",fallback:[]},custom:{key:"custom_models",fallback:[]}},themeKey="appearance_themes",themeStoreKey="appearance_themes_store_v2",selectedThemeStoreKey="appearance_selected_theme_store_v2";
       function persistPreference(key,value){var prefs=window.iina.preferences,bound=document.querySelector('.manual-pref-store [data-pref-key="'+key+'"]');prefs.set(key,value);if(bound){if(bound.type==="checkbox")bound.checked=!!value;else bound.value=String(value===undefined||value===null?"":value);bound.dispatchEvent(new Event("change",{bubbles:true}))}if(typeof prefs.sync==="function"){try{prefs.sync()}catch(_){}}}
       function values(raw,fallback){var seen={},list=String(raw||"").split(/[\n,]/).map(function(v){return v.trim()}).filter(function(v){if(!v||seen[v])return false;seen[v]=true;return true});return list.length?list:(raw===undefined||raw===null?fallback:[])}
       function encodeStore(value){try{return encodeURIComponent(String(value===undefined||value===null?"":value))}catch(_){return ""}}
@@ -592,6 +593,42 @@ body > .provider :is(input,select,button){font-size:13px}
           persistPreference(prefKey,toggle.checked?"on":"off");
         };
       }
+      const importButton = document.getElementById("llama-import");
+      const importStatus = document.getElementById("llama-status");
+      const llamaSection = importButton.closest(".provider");
+      importButton.onclick = () => {
+        const id = String(Date.now());
+        const endpoint = llamaSection.querySelector('input[type="url"]');
+        const original = endpoint.value;
+        importButton.disabled = true;
+        importStatus.textContent = "正在读取模型列表…";
+        persistPreference("llamacpp_detect_request", id);
+        function finish(message) {
+          clearInterval(timer);
+          clearTimeout(timeout);
+          importButton.disabled = false;
+          importStatus.textContent = message;
+        }
+        const timer = setInterval(() => {
+          iina.preferences.get("llamacpp_detect_result", raw => {
+            if (!raw || !importButton.disabled) return;
+            let result;
+            try { result = JSON.parse(decodeURIComponent(raw)); } catch (_) { return; }
+            if (result.id !== id) return;
+            if (endpoint.value !== original) return finish("地址已更改，请重新导入。");
+            if (result.error) return finish(result.error);
+            if (!result.models.length) return finish("服务未列出模型，请先在服务中添加模型。");
+            const existing = new Set(Array.from(llamaSection.querySelectorAll(".model-row input"), input => input.value.trim()));
+            for (const model of result.models) {
+              if (!existing.has(model)) addRow(llamaSection, model);
+              existing.add(model);
+            }
+            saveModels(llamaSection);
+            finish("已合并模型列表。");
+          });
+        }, 300);
+        const timeout = setTimeout(() => finish("读取超时，请先打开 IINA 播放窗口再重试。"), 9000);
+      };
       var llmProviderSelect=document.getElementById("llm-provider-select");
       function showProviderDetail(id){Array.prototype.forEach.call(document.querySelectorAll(".provider-detail"),function(section){section.classList.toggle("visible",section.dataset.provider===id)})}
       window.iina.preferences.get("llm_config_provider",function(stored){var value=definitions[stored]?stored:"openrouter";llmProviderSelect.value=value;showProviderDetail(value)});

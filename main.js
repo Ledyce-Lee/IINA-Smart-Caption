@@ -87,6 +87,13 @@ const PROVIDERS = {
     keyPref: "omlx_api_key",
     modelsPref: "omlx_models"
   },
+  llamacpp: {
+    name: "llama.cpp",
+    defaultEndpoint: "http://127.0.0.1:9931/v1/chat/completions",
+    endpointPref: "llamacpp_endpoint",
+    keyPref: "llamacpp_api_key",
+    modelsPref: "llamacpp_models"
+  },
   ollama: {
     name: "Ollama",
     defaultEndpoint: "http://127.0.0.1:11434/v1/chat/completions",
@@ -594,6 +601,49 @@ function modelsFor(provider) {
   });
 }
 
+function llamaEndpoint() {
+  const raw = String(pref("llamacpp_endpoint", "")).trim() || PROVIDERS.llamacpp.defaultEndpoint;
+  const base = raw.split("?", 1)[0];
+  const query = raw.slice(base.length);
+  const path = base.replace(/\/+$/, "");
+  if (/\/chat\/completions$/i.test(path)) return path + query;
+  return path + (/\/v1$/i.test(path) ? "" : "/v1") + "/chat/completions" + query;
+}
+
+let llamaCatalog = null;
+
+async function loadLlamaModels() {
+  const endpoint = llamaEndpoint();
+  const apiKey = String(pref("llamacpp_api_key", "")).trim();
+  const url = endpoint.replace(/\/chat\/completions(?=\?|$)/i, "/models");
+  const args = ["--disable", "-fsS", "--globoff", "--proto", "=http,https",
+    "--connect-timeout", "2", "--max-time", "5", "--max-filesize", "4194304"];
+  if (apiKey) args.push("-H", "Authorization: Bearer " + apiKey);
+  const result = await utils.exec("/usr/bin/curl", [...args, "--url", url]);
+  if (result.status !== 0) throw Error("无法读取模型列表，请检查服务地址和 API Key。");
+  const entries = JSON.parse(result.stdout).data;
+  if (!Array.isArray(entries)) throw Error("模型列表格式无效。");
+  const models = entries.filter(item => typeof item?.id === "string" && item.id.trim());
+  if (endpoint === llamaEndpoint() && apiKey === String(pref("llamacpp_api_key", "")).trim()) {
+    llamaCatalog = {endpoint, apiKey, models};
+  }
+  return models;
+}
+
+async function importLlamaModels(id) {
+  const result = {id};
+  try {
+    const models = await loadLlamaModels();
+    result.models = models.map(item => item.id);
+  } catch (_) {
+    result.error = "无法读取模型列表，请检查服务地址和 API Key。";
+  }
+  if (id === pref("llamacpp_detect_request", "")) {
+    preferences.set("llamacpp_detect_result", encodeURIComponent(JSON.stringify(result)));
+    preferences.sync();
+  }
+}
+
 function providerConfig() {
   return Object.keys(PROVIDERS).map(function (id) {
     const provider = PROVIDERS[id];
@@ -602,8 +652,8 @@ function providerConfig() {
     const apiKey = String(pref(provider.keyPref, "")).trim();
     const state = pref(id + "_enabled", "auto");
     const enabled = state === "on" || (state !== "off" && !!apiKey);
-    const local = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(endpoint);
-    return { id: id, name: provider.name, models: models, ready: enabled && !!models.length && !!endpoint && (!!apiKey || local) };
+    const keyOptional = id === "llamacpp" || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(endpoint);
+    return { id: id, name: provider.name, models: models, ready: enabled && !!models.length && !!endpoint && (!!apiKey || keyOptional) };
   }).filter(function (provider) { return provider.ready; }).map(function (provider) { return { id: provider.id, name: provider.name, models: provider.models }; });
 }
 
@@ -641,10 +691,10 @@ function selectedProvider(selection) {
   if (!model) throw new Error("请选择模型，或在“自定义模型名”中填写该服务商的模型标识。");
   const apiKey = String(pref(provider.keyPref, "")).trim();
   const customEndpoint = String(pref(provider.endpointPref, "")).trim();
-  const endpoint = customEndpoint || provider.defaultEndpoint;
+  const endpoint = id === "llamacpp" ? llamaEndpoint() : customEndpoint || provider.defaultEndpoint;
   if (!/^https?:\/\//i.test(endpoint)) throw new Error("自定义接口地址必须以 http:// 或 https:// 开头。");
   const localEndpoint = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(endpoint);
-  if (!apiKey && !localEndpoint) throw new Error("请先在 IINA 设置 → 插件 → Smart Caption for IINA 中填写 " + provider.name + " 的 API Key。本地接口可留空。");
+  if (!apiKey && !localEndpoint && id !== "llamacpp") throw new Error("请先在 IINA 设置 → 插件 → Smart Caption for IINA 中填写 " + provider.name + " 的 API Key。本地接口可留空。");
   return { id: id, name: provider.name, endpoint: endpoint, apiKey: apiKey, model: model, protocol: provider.protocol || "openai" };
 }
 
@@ -1971,6 +2021,20 @@ function chatMediaCaps(data) {
     return {video:false, image, multi:image, audio:config?.audio===true && config.models.includes(data.model)};
   }
   const id=data.provider, protocol=PROVIDERS[id]?.protocol;
+  if (id === "llamacpp") {
+    const model = String(data.model === "__custom__" ? data.customModel : data.model || "").trim();
+    const catalog = llamaCatalog;
+    const entries = catalog?.endpoint === llamaEndpoint() &&
+      catalog.apiKey === String(pref("llamacpp_api_key", "")).trim() ? catalog.models : [];
+    const entry = entries.find(item => item.id === model) ||
+      entries.find(item => Array.isArray(item.aliases) && item.aliases.includes(model));
+    const modes = entry?.architecture?.input_modalities || entry?.input_modalities;
+    // Older servers and unloaded router entries may have no modality metadata.
+    const status = entry?.status?.value || entry?.status;
+    const known = Array.isArray(modes) && modes.length > 0 && (!status || status === "loaded");
+    const image = known ? modes.includes("image") : !!model;
+    return {image, multi:image, video:known && modes.includes("video"), audio:known && modes.includes("audio")};
+  }
   const name=String(data.model==="__custom__"?data.customModel:data.model||"").trim().toLowerCase();
   if (id === "omlx") {
     const endpoint = String(pref(PROVIDERS.omlx.endpointPref, "")).trim() || PROVIDERS.omlx.defaultEndpoint;
@@ -2901,6 +2965,11 @@ function optimizationSourceContext(allCues, start, count) {
   return "相邻字幕仅供判断断句和语义，禁止输出其中内容：\n" + JSON.stringify({ before: before, after: after });
 }
 
+function subtitleBatchConcurrency(provider) {
+  // A single-slot local server queues parallel batches against the same timeout.
+  return provider === "llamacpp" || String(provider).startsWith("agent-") ? 1 : 3;
+}
+
 function translationRequestBody(provider, cues, language, sourceContext, mode) {
   const items = cues.map(function (cue, index) { return { id: index + 1, source: String(cue.text || "") }; });
   const context = sourceContext ? sourceContext + "\n\n" : "";
@@ -3028,7 +3097,7 @@ function generateTranslation(data) {
     // 再以 3 路受控并发请求。这样既保留局部语义衔接，又不会因单一慢请求
     // 把整个字幕队列阻塞数分钟。结果按 batch 下标汇总，时间轴绝不乱序。
     if (method === "llm") {
-      const parallelism = String(data.provider).startsWith("agent-") ? 1 : 3;
+      const parallelism = subtitleBatchConcurrency(data.provider);
       const batchResults = new Array(batches.length);
       let nextToStart = 0;
       let running = 0;
@@ -3197,7 +3266,7 @@ function generateOptimization(data) {
     const videoPath=localMediaPath(), outputPath = optimizationOutputPath(videoPath);
     post("optimize-accepted", { id: clientId, outputPath: outputPath, total: batches.length });
     const results = new Array(batches.length);
-    const parallelism = String(data.provider).startsWith("agent-") ? 1 : 3;
+    const parallelism = subtitleBatchConcurrency(data.provider);
     let nextToStart = 0;
     let running = 0;
     let completed = 0;
@@ -3518,7 +3587,7 @@ function chatReasoningPolicy(provider, name) {
   if (provider === "zhipu" && /^glm-(?:4\.[567]|5)(?:[.-]|$)/.test(model)) {
     return {on: true, off: /^glm-4\.[56](?:-|$)/.test(model), method: "thinking"};
   }
-  if (provider === "omlx" || provider === "ollama") {
+  if (provider === "omlx" || provider === "ollama" || provider === "llamacpp") {
     if (/(?:qwen3(?:[._-][5-9]|(?:[:-]|$))|gemma-?4)/.test(model) && !/(?:qwen3-vl|embedding|reranker|instruct)/.test(model)) {
       return {on: true, off: true, method: provider};
     }
@@ -3615,7 +3684,7 @@ function configureChatDiagnostics(prepared, display, provider, requested, effort
       if (mode === "on") delete body.temperature;
     } else if (policy.method === "thinking") body.thinking = {type: mode === "on" ? "enabled" : "disabled"};
     else if (policy.method === "siliconflow") body.enable_thinking = mode === "on";
-    else if (policy.method === "omlx") body.chat_template_kwargs = {enable_thinking: mode === "on"};
+    else if (policy.method === "omlx" || policy.method === "llamacpp") body.chat_template_kwargs = {enable_thinking: mode === "on"};
     else if (policy.method === "ollama") body.reasoning_effort = mode === "on" ? (effort || "medium") : "none";
   }
 }
@@ -3983,6 +4052,7 @@ standaloneWindow.onMessage("reference-check",function(data){
   const done=()=>post("reference-check",{id:data.id,caps:chatMediaCaps(data)});
   if(data.provider==="openrouter")refreshOpenRouterReasoningCatalog().then(done);
   else if(data.provider==="omlx")refreshOmlxVision(data).then(done);
+  else if(data.provider==="llamacpp")loadLlamaModels().catch(() => { llamaCatalog = null; }).then(done);
   else done();
 });
 standaloneWindow.onMessage("chat-reasoning-capability", function (data) {
@@ -4796,7 +4866,7 @@ async function cleanTranscript(rows, data, job, draft) {
       corrected[i] = items;
     }
   }
-  await Promise.all(Array.from({length:Math.min(String(data.provider).startsWith("agent-") ? 1 : 3,batches.length)},worker));
+  await Promise.all(Array.from({length:Math.min(subtitleBatchConcurrency(data.provider),batches.length)},worker));
   if (job.cancelled) throw Error("任务已取消");
   const texts = corrected.flat();
   if (texts.length !== rows.length) throw Error("文稿段落数量不一致，未写入文件。");
@@ -5254,6 +5324,7 @@ function applyMaintenance(request) {
 
 let lastLanguage = uiLanguage();
 let lastAgentProbe = pref("agent_detect_request", "");
+let lastLlamaProbe = pref("llamacpp_detect_request", "");
 let lastAgentConfig = pref("chat_agents_v1", "");
 let lastChatServices = JSON.stringify(providerConfig());
 let detectingAgent = false;
@@ -5281,6 +5352,11 @@ setInterval(function () {
     lastChatServices = services;
     lastAgentConfig = config;
     if (dialogLoaded) postProviderConfig();
+  }
+  const probe = pref("llamacpp_detect_request", "");
+  if (probe && probe !== lastLlamaProbe) {
+    lastLlamaProbe = probe;
+    importLlamaModels(probe);
   }
   const raw = pref("agent_detect_request", "");
   if (detectingAgent || !raw || raw === lastAgentProbe) return;

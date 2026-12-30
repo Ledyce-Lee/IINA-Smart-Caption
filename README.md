@@ -1,12 +1,12 @@
 # Smart Caption for IINA
 
-**English** · [简体中文](README.zh-CN.md)　|　[Download 2.1.6](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.1.6/Smart-Caption-for-IINA-2.1.6.iinaplgz) · [Releases](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases)
+**English** · [简体中文](README.zh-CN.md)　|　[Download 2.1.7](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.1.7/Smart-Caption-for-IINA-2.1.7.iinaplgz) · [Releases](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases)
 
 Smart Caption adds subtitle generation, translation and editing to [IINA](https://iina.io/) 1.5.x on macOS. Search transcripts, navigate chapters, export clips and ask AI questions about the video. You can also use Codex, Claude Code or OpenCode on your Mac to analyze selected scenes and generate summaries, lecture notes and illustrated Markdown notes with links back to the video.
 
 ## Install
 
-1. [Download the plugin](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.1.6/Smart-Caption-for-IINA-2.1.6.iinaplgz) and open it with IINA. Choose **Replace** to upgrade, then restart IINA. The plugin keeps its identifier and existing preferences. A [SHA-256 checksum](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.1.6/Smart-Caption-for-IINA-2.1.6.sha256) is available for verification.
+1. [Download the plugin](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.1.7/Smart-Caption-for-IINA-2.1.7.iinaplgz) and open it with IINA. Choose **Replace** to upgrade, then restart IINA. The plugin keeps its identifier and existing preferences. A [SHA-256 checksum](https://github.com/Ledyce-Lee/IINA-Smart-Caption/releases/download/v2.1.7/Smart-Caption-for-IINA-2.1.7.sha256) is available for verification.
 2. In **IINA → Settings → Plugins → Smart Caption for IINA → Preferences**, choose **English** in the first menu. The initial language is Simplified Chinese. Both languages ship in the same package.
 3. Open a local video. If it already has a text subtitle track, select it in IINA. Press **Control + Shift + A** or open Smart Caption from the Plugins menu.
 
@@ -87,6 +87,10 @@ For another provider, follow the same steps with the matching provider selected.
 | Gemini | In [Google AI Studio](https://aistudio.google.com/apikey), create an API key and select or import a Google Cloud project. | Copy the model code from the [catalog](https://ai.google.dev/gemini-api/docs/models). Keep the default URL. |
 | Zhipu | Open [BigModel project management](https://bigmodel.cn/usercenter/proj-mgmt/apikeys) and create an API key. | Choose Zhipu and enter a model ID available through the general API. |
 | DeepSeek | Create and copy a key on the [API platform](https://platform.deepseek.com/api_keys). | Use a current model ID from the [API guide](https://api-docs.deepseek.com/). |
+
+For **llama.cpp**, start a model in Desktop, then choose **llama.cpp** under LLM settings. Leave the address blank for `http://127.0.0.1:9931`. For standalone [llama-server](https://github.com/ggml-org/llama.cpp/tree/master/tools/server) or another OpenAI-compatible frontend, enter its server URL (e.g. `http://127.0.0.1:8080`), a base ending in `/v1`, or the full Chat Completions endpoint. Enter a key only if required. With an IINA player open, click **Import models** or add the exact model ID manually, then enable the provider in Chat.
+
+Import merges the IDs returned by `/v1/models` with your list. If Desktop returns an empty list, check that the model is registered with the running server. For images, load a vision model and its matching projector when required. Chat checks the selected model’s advertised inputs and allows image requests when metadata is missing. Video and audio require explicit support. MCP requires a tool-capable model and chat template. Select tools in Smart Caption for each request. Desktop’s own MCP settings are separate.
 
 For **oMLX or Ollama**, start the server, load a model and enter its exact local name. Enable the provider manually if no key is required. The plugin defaults to ports `8000` and `11434` respectively. Custom providers require the full Chat Completions endpoint, for example `http://127.0.0.1:8000/v1/chat/completions`.
 

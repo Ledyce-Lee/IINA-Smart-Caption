@@ -5,7 +5,7 @@
     "file-system",
     "show-osd"
   ],
-  "version": "2.1.6",
+  "version": "2.1.7",
   "preferenceDefaults": {
     "ui_language": "zh-Hans",
     "max_context_chars": 51200,
@@ -49,6 +49,12 @@
     "omlx_api_key": "",
     "omlx_endpoint": "",
     "omlx_models": "",
+    "llamacpp_enabled": "auto",
+    "llamacpp_api_key": "",
+    "llamacpp_endpoint": "",
+    "llamacpp_models": "",
+    "llamacpp_detect_request": "",
+    "llamacpp_detect_result": "",
     "ollama_enabled": "auto",
     "ollama_api_key": "",
     "ollama_endpoint": "",
@@ -144,5 +150,5 @@
     }
   },
   "ghRepo": "Ledyce-Lee/IINA-Smart-Caption",
-  "ghVersion": 22
+  "ghVersion": 23
 }
